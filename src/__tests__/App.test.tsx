@@ -32,9 +32,9 @@ beforeAll(() => {
 });
 
 describe('Piano Harmony Coach UI Integration', () => {
-  it('renders progression input, Vibe selector, 88-key piano, and plain-Vietnamese explanation', () => {
+  it('renders Hero Piano Stage, Vibe selector, 88-key piano above the fold, and explanation', () => {
     render(<App />);
-    expect(screen.getAllByText(/Trợ Lý Hòa Thanh/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByLabelText(/Nhập vòng hợp âm/i)).toBeTruthy();
     expect(screen.getAllByText(/Tay trái \(Bass\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Tay phải \(Voicing\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Tại sao nghe mượt/i)).toBeTruthy();
@@ -66,8 +66,10 @@ describe('Piano Harmony Coach UI Integration', () => {
     fireEvent.click(applyBtns[0]);
   });
 
-  it('renders ChordCadenceWorkbench, shows chord tokens, and applies a 2-5-1 cadence with undo support', () => {
+  it('renders ChordCadenceWorkbench on tab click, shows chord tokens, and applies a 2-5-1 cadence with undo support', () => {
     render(<App />);
+    const cadenceTabBtn = screen.getByRole('button', { name: /Chèn 2-5-1/i });
+    fireEvent.click(cadenceTabBtn);
     expect(screen.getByText(/Liệt Kê Hợp Âm & Áp Dụng 2-5-1/i)).toBeTruthy();
     expect(screen.getByText(/1\. Danh sách hợp âm trong Input/i)).toBeTruthy();
 

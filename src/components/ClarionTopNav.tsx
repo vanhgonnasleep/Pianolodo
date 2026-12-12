@@ -1,24 +1,33 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { InstrumentToneType } from '../audio/pianoAudioEngine';
 import { GroovePatternId, Language } from '../types/harmony';
-import { t } from '../i18n/translations';
-import { AudioWaveVisualizer } from './AudioWaveVisualizer';
+import { NavTabId, SavedSongBookmark } from './ClarionSidebar';
 import {
   Play,
   Square,
-  Sparkles,
   Sliders,
-  Menu,
   Repeat,
   Sun,
   Moon,
   Timer,
+  AudioLines,
+  Headphones,
+  Target,
+  ChevronDown,
+  BookOpen,
+  Sparkles,
+  Bookmark,
+  Trash2,
+  Globe,
+  Music2,
 } from 'lucide-react';
 
 const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const MINOR_KEYS = ['Am', 'Bbm', 'Bm', 'Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m'];
 
 interface ClarionTopNavProps {
+  currentTab?: NavTabId;
+  onSelectTab?: (tab: NavTabId) => void;
   keyRoot: string;
   onKeyChange?: (newKey: string) => void;
   onTranspose: (semi: number) => void;
@@ -38,9 +47,8 @@ interface ClarionTopNavProps {
   isMetronomeOn?: boolean;
   onToggleMetronome?: () => void;
   lang: Language;
+  onToggleLang?: (lang: Language) => void;
   onToggleMobileMenu?: () => void;
-
-  // Studio Cockpit Props
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
   theoryDepth?: 'beginner' | 'pro';
@@ -48,15 +56,18 @@ interface ClarionTopNavProps {
   onExportMidi?: () => void;
   onShareUrl?: () => void;
   onOpenSongAnalyzer?: () => void;
+  savedSongs?: SavedSongBookmark[];
+  onLoadSavedSong?: (song: SavedSongBookmark) => void;
+  onDeleteSavedSong?: (id: string) => void;
 }
 
 export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
+  currentTab = 'studio',
+  onSelectTab,
   keyRoot,
   onKeyChange,
   onTranspose,
   isPlaying,
-  playingMode,
-  onPlayOriginal,
   onPlayReharmonized,
   onStop,
   groove,
@@ -68,211 +79,331 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
   isMetronomeOn = false,
   onToggleMetronome,
   lang,
-  onToggleMobileMenu,
+  onToggleLang,
   theme = 'dark',
   onToggleTheme,
+  onOpenSongAnalyzer,
+  savedSongs = [],
+  onLoadSavedSong,
+  onDeleteSavedSong,
 }) => {
-  return (
-    <nav className="h-16 bg-[#FFFFFF]/90 dark:bg-[#16192E]/90 border-b border-[#E5DFD7] dark:border-white/10 px-3 md:px-6 flex items-center justify-between gap-2 md:gap-3 sticky top-0 z-20 backdrop-blur-xl shadow-xs transition-colors select-none">
-      {/* 1. Left Cluster: Mobile Drawer Trigger + 24-Key Selector + Transpose + Oscilloscope */}
-      <div className="flex items-center gap-2 shrink-0">
-        {onToggleMobileMenu && (
-          <button
-            onClick={onToggleMobileMenu}
-            className="md:hidden p-2 rounded-xl bg-[#F5F1EB] dark:bg-[#1C203B] text-[#78716C] dark:text-[#CBD5E1] hover:text-[#1C1917] dark:hover:text-[#F8FAFC] border border-[#E5DFD7] dark:border-white/10"
-            aria-label="Toggle menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-        )}
+  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
-        {/* Interactive 24-Key Major/Minor Picker + Transpose */}
-        <div className="flex items-center bg-[#FAF8F5] dark:bg-[#15192C] rounded-xl border border-[#E5DFD7] dark:border-white/10 p-1 shadow-xs">
-          <div className="pl-2 pr-1 py-0.5 flex items-center gap-1.5 font-mono font-bold text-xs md:text-sm text-[#1C1917] dark:text-[#F8FAFC]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#D97706] dark:bg-[#F59E0B] shadow-[0_0_8px_#F59E0B] shrink-0" />
-            {onKeyChange ? (
-              <select
-                value={keyRoot}
-                onChange={(e) => onKeyChange(e.target.value)}
-                aria-label={lang === 'vi' ? 'Chọn Giọng Chủ' : 'Select Key Root'}
-                title={lang === 'vi' ? 'Chọn nhanh 24 Giọng Trưởng / Thứ' : 'Quick select Major / Minor Key'}
-                className="bg-transparent font-mono font-extrabold text-xs md:text-sm text-[#1C1917] dark:text-[#F8FAFC] focus:outline-none cursor-pointer pr-1"
-              >
-                <optgroup label={lang === 'vi' ? 'Giọng Trưởng (Major)' : 'Major Keys'} className="dark:bg-[#16192E]">
-                  {MAJOR_KEYS.map((k) => (
-                    <option key={k} value={k} className="dark:bg-[#16192E]">
-                      Tone {k} Major
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label={lang === 'vi' ? 'Giọng Thứ (Minor)' : 'Minor Keys'} className="dark:bg-[#16192E]">
-                  {MINOR_KEYS.map((k) => (
-                    <option key={k} value={k} className="dark:bg-[#16192E]">
-                      Tone {k} Minor
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            ) : (
-              <span className="whitespace-nowrap">
-                Tone {keyRoot} {keyRoot.endsWith('m') ? 'Minor' : 'Major'}
-              </span>
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsLibraryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  return (
+    <header className="h-14 sticky top-0 z-40 bg-[#F8F7F4]/90 dark:bg-[#0B0D14]/85 backdrop-blur-2xl border-b border-black/[0.07] dark:border-white/[0.08] px-3 md:px-6 flex items-center justify-between gap-2 select-none transition-colors">
+      {/* 1. LEFT: Brand Mark + Ultra-Clean 4-Item Segmented Navigation */}
+      <div className="flex items-center gap-3 md:gap-5 shrink-0">
+        <button
+          type="button"
+          onClick={() => onSelectTab?.('studio')}
+          className="flex items-center gap-2 group"
+        >
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#F59E0B] to-[#D97706] flex items-center justify-center text-black shadow-sm">
+            <AudioLines className="w-4 h-4" />
+          </div>
+          <span className="text-sm font-extrabold tracking-tight text-[#18181B] dark:text-[#FAFAFA] hidden sm:inline">
+            Pianolodo
+          </span>
+        </button>
+
+        {/* Minimal Navigation Strip (Replaces bulky 256px Admin Sidebar!) */}
+        <nav className="flex items-center gap-1" aria-label="Primary Navigation">
+          <button
+            type="button"
+            onClick={() => onSelectTab?.('studio')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              currentTab === 'studio'
+                ? 'bg-black/[0.07] dark:bg-white/[0.11] text-[#18181B] dark:text-white'
+                : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+            }`}
+          >
+            Studio
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab?.('practice')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+              currentTab === 'practice'
+                ? 'bg-black/[0.07] dark:bg-white/[0.11] text-[#18181B] dark:text-white'
+                : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5 hidden sm:inline" />
+            <span>{lang === 'vi' ? 'Luyện tập' : 'Gym'}</span>
+          </button>
+
+          {onOpenSongAnalyzer && (
+            <button
+              type="button"
+              onClick={onOpenSongAnalyzer}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#0284C7] dark:text-[#38BDF8] hover:bg-sky-500/10 transition flex items-center gap-1.5"
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>{lang === 'vi' ? 'Tách Nhạc' : 'Audio'}</span>
+            </button>
+          )}
+
+          {/* Compact Library & Settings Popover */}
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setIsLibraryOpen((prev) => !prev)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${
+                ['curriculum', 'presets', 'focus', 'midi'].includes(currentTab)
+                  ? 'bg-black/[0.07] dark:bg-white/[0.11] text-[#18181B] dark:text-white'
+                  : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+              }`}
+            >
+              <span>{lang === 'vi' ? 'Khác' : 'More'}</span>
+              <ChevronDown className="w-3 h-3 opacity-70" />
+            </button>
+
+            {isLibraryOpen && (
+              <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-[#FFFFFF] dark:bg-[#141722] border border-black/10 dark:border-white/10 shadow-2xl p-2 space-y-1 z-50">
+                {[
+                  { id: 'presets' as NavTabId, icon: Sparkles, label: lang === 'vi' ? 'Kho vòng mẫu' : 'Presets' },
+                  { id: 'curriculum' as NavTabId, icon: BookOpen, label: lang === 'vi' ? 'Giáo trình 12 quy tắc' : '12 Harmony Rules' },
+                  { id: 'focus' as NavTabId, icon: Music2, label: lang === 'vi' ? 'Nhạc tập trung' : 'Focus Soundscape' },
+                  { id: 'midi' as NavTabId, icon: Sliders, label: lang === 'vi' ? 'Âm sắc & Web MIDI' : 'Tone & MIDI' },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectTab?.(item.id);
+                        setIsLibraryOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
+                        currentTab === item.id
+                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          : 'text-[#3F3F46] dark:text-[#D4D4D8] hover:bg-black/5 dark:hover:bg-white/5'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+
+                {savedSongs.length > 0 && onLoadSavedSong && (
+                  <div className="pt-2 mt-1 border-t border-black/10 dark:border-white/10 space-y-1">
+                    <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#71717A] flex items-center gap-1">
+                      <Bookmark className="w-3 h-3 text-amber-500" />
+                      <span>{lang === 'vi' ? 'Tủ bài đã lưu' : 'Saved Songs'}</span>
+                    </div>
+                    <div className="max-h-36 overflow-y-auto space-y-0.5">
+                      {savedSongs.map((s) => (
+                        <div key={s.id} className="flex items-center justify-between px-2 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onLoadSavedSong(s);
+                              setIsLibraryOpen(false);
+                            }}
+                            className="flex-1 text-left text-xs text-[#18181B] dark:text-[#E4E4E7] truncate"
+                          >
+                            <span className="font-mono text-amber-500 mr-1.5">{s.keyRoot}</span>
+                            {s.title}
+                          </button>
+                          {onDeleteSavedSong && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteSavedSong(s.id)}
+                              className="p-1 text-rose-400 hover:text-rose-300"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {onToggleLang && (
+                  <div className="pt-2 mt-1 border-t border-black/10 dark:border-white/10 flex items-center gap-1 px-1">
+                    <button
+                      type="button"
+                      onClick={() => onToggleLang(lang === 'vi' ? 'en' : 'vi')}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[#71717A] dark:text-[#A1A1AA] hover:bg-black/5 dark:hover:bg-white/5"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5" />
+                        {lang === 'vi' ? 'Ngôn ngữ' : 'Language'}
+                      </span>
+                      <span className="font-mono font-bold text-[#18181B] dark:text-white">
+                        {lang === 'vi' ? 'VI → EN' : 'EN → VI'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
-
-          <span className="w-px h-3.5 bg-[#E5DFD7] dark:bg-white/10 mx-0.5" />
-
-          <div className="flex items-center">
-            <button
-              onClick={() => onTranspose(-1)}
-              title={lang === 'vi' ? 'Dịch giọng xuống 1/2 cung (-1)' : 'Transpose down (-1)'}
-              className="px-1.5 md:px-2 py-0.5 rounded-lg text-xs font-mono font-bold text-[#78716C] dark:text-[#CBD5E1] hover:text-[#1C1917] dark:hover:text-[#F8FAFC] hover:bg-[#EDE8E1] dark:hover:bg-[#232946] transition"
-            >
-              -1
-            </button>
-            <button
-              onClick={() => onTranspose(1)}
-              title={lang === 'vi' ? 'Dịch giọng lên 1/2 cung (+1)' : 'Transpose up (+1)'}
-              className="px-1.5 md:px-2 py-0.5 rounded-lg text-xs font-mono font-bold text-[#78716C] dark:text-[#CBD5E1] hover:text-[#1C1917] dark:hover:text-[#F8FAFC] hover:bg-[#EDE8E1] dark:hover:bg-[#232946] transition"
-            >
-              +1
-            </button>
-          </div>
-        </div>
-
-        {/* Oscilloscope Waveform (Desktop) */}
-        <div className="hidden xl:block shrink-0">
-          <AudioWaveVisualizer isPlaying={isPlaying} theme={theme} />
-        </div>
+        </nav>
       </div>
 
-      {/* 2. Center Cluster: Groove Pattern + Tempo + Metronome + Loop */}
-      <div className="hidden sm:flex items-center gap-1.5 md:gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 bg-[#FAF8F5] dark:bg-[#15192C] px-2.5 py-1.5 rounded-xl border border-[#E5DFD7] dark:border-white/10 shadow-xs">
-          <Sliders className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B] shrink-0" />
-          <select
-            value={groove}
-            onChange={(e) => onGrooveChange(e.target.value as GroovePatternId)}
-            className="bg-transparent text-xs text-[#1C1917] dark:text-[#F8FAFC] font-semibold focus:outline-none cursor-pointer max-w-[130px] truncate"
-            title={lang === 'vi' ? 'Chọn phong cách rải đệm' : 'Select accompaniment groove'}
+      {/* 2. CENTER: Hardware Transport Controls (Tone, Groove, BPM, Click, Loop) */}
+      <div className="hidden lg:flex items-center gap-2 shrink-0">
+        {/* Tone Selector + Transpose */}
+        <div className="flex items-center h-8 bg-black/[0.04] dark:bg-white/[0.05] rounded-lg border border-black/[0.07] dark:border-white/[0.08] px-1">
+          {onKeyChange ? (
+            <select
+              value={keyRoot}
+              onChange={(e) => onKeyChange(e.target.value)}
+              aria-label="Key"
+              className="bg-transparent font-mono font-bold text-xs text-[#18181B] dark:text-[#FAFAFA] focus:outline-none cursor-pointer px-1.5"
+            >
+              <optgroup label="Major" className="dark:bg-[#141722]">
+                {MAJOR_KEYS.map((k) => (
+                  <option key={k} value={k} className="dark:bg-[#141722]">
+                    {k} Maj
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Minor" className="dark:bg-[#141722]">
+                {MINOR_KEYS.map((k) => (
+                  <option key={k} value={k} className="dark:bg-[#141722]">
+                    {k}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          ) : (
+            <span className="font-mono font-bold text-xs px-2">{keyRoot}</span>
+          )}
+          <span className="w-px h-3.5 bg-black/10 dark:bg-white/10" />
+          <button
+            type="button"
+            onClick={() => onTranspose(-1)}
+            className="px-1.5 text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
+            title="-1 semitone"
           >
-            <option value="ballad-arpeggio" className="dark:bg-[#16192E]">{t('grooveBallad', lang)}</option>
-            <option value="block" className="dark:bg-[#16192E]">{t('grooveBlock', lang)}</option>
-            <option value="rnb-pulse" className="dark:bg-[#16192E]">{t('grooveRnb', lang)}</option>
-            <option value="bossa-nova" className="dark:bg-[#16192E]">{t('grooveBossa', lang)}</option>
-            <option value="dilla-swing" className="dark:bg-[#16192E]">Neo-Soul Dilla</option>
-            <option value="gospel-walk" className="dark:bg-[#16192E]">Gospel Walk</option>
-            <option value="cinematic-wave" className="dark:bg-[#16192E]">Cinematic Wave</option>
-          </select>
+            -1
+          </button>
+          <button
+            type="button"
+            onClick={() => onTranspose(1)}
+            className="px-1.5 text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
+            title="+1 semitone"
+          >
+            +1
+          </button>
         </div>
 
-        {/* Compact Tempo Stepper */}
-        <div className="flex items-center bg-[#FAF8F5] dark:bg-[#15192C] rounded-xl border border-[#E5DFD7] dark:border-white/10 p-0.5 shadow-xs">
+        {/* Groove Compact Select */}
+        <select
+          value={groove}
+          onChange={(e) => onGrooveChange(e.target.value as GroovePatternId)}
+          className="h-8 bg-black/[0.04] dark:bg-white/[0.05] rounded-lg border border-black/[0.07] dark:border-white/[0.08] px-2.5 text-xs font-medium text-[#18181B] dark:text-[#E4E4E7] focus:outline-none cursor-pointer"
+        >
+          <option value="ballad-arpeggio" className="dark:bg-[#141722]">Ballad Arpeggio</option>
+          <option value="block" className="dark:bg-[#141722]">Block Chords</option>
+          <option value="rnb-pulse" className="dark:bg-[#141722]">R&B Pulse</option>
+          <option value="bossa-nova" className="dark:bg-[#141722]">Bossa Nova</option>
+          <option value="dilla-swing" className="dark:bg-[#141722]">Dilla Swing</option>
+          <option value="gospel-walk" className="dark:bg-[#141722]">Gospel Walk</option>
+          <option value="cinematic-wave" className="dark:bg-[#141722]">Cinematic Wave</option>
+        </select>
+
+        {/* BPM Hardware Stepper */}
+        <div className="flex items-center h-8 bg-black/[0.04] dark:bg-white/[0.05] rounded-lg border border-black/[0.07] dark:border-white/[0.08] px-1">
           <button
+            type="button"
             onClick={() => onBpmChange(Math.max(50, bpm - 5))}
-            title="-5 BPM"
-            className="px-1.5 py-1 rounded-lg text-xs font-mono font-bold text-[#78716C] dark:text-[#CBD5E1] hover:text-[#1C1917] dark:hover:text-[#F8FAFC] hover:bg-[#EDE8E1] dark:hover:bg-[#232946] transition"
+            className="px-1.5 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
           >
-            -
+            −
           </button>
-          <span className="px-1.5 text-xs font-mono font-bold text-[#D97706] dark:text-[#F59E0B]">
-            {bpm} <span className="text-[10px] text-[#A8A29E] font-normal hidden lg:inline">BPM</span>
+          <span className="px-1.5 font-mono font-bold text-xs text-amber-600 dark:text-amber-400">
+            {bpm}
           </span>
           <button
+            type="button"
             onClick={() => onBpmChange(Math.min(160, bpm + 5))}
-            title="+5 BPM"
-            className="px-1.5 py-1 rounded-lg text-xs font-mono font-bold text-[#78716C] dark:text-[#CBD5E1] hover:text-[#1C1917] dark:hover:text-[#F8FAFC] hover:bg-[#EDE8E1] dark:hover:bg-[#232946] transition"
+            className="px-1.5 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
           >
             +
           </button>
         </div>
 
-        {/* Studio Metronome Click Pulse Toggle */}
+        {/* Click & Loop Icon Toggles */}
         {onToggleMetronome && (
           <button
+            type="button"
             onClick={onToggleMetronome}
-            title={lang === 'vi' ? 'Bật/tắt tiếng gõ nhịp Metronome giữ nhịp khi tập đàn' : 'Toggle studio metronome click'}
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold shadow-xs transition ${
+            title="Metronome Click"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center border transition ${
               isMetronomeOn
-                ? 'bg-[#34D399]/20 text-[#065F46] dark:text-[#34D399] border-[#10B981] ring-1 ring-[#10B981]'
-                : 'bg-[#FAF8F5] dark:bg-[#15192C] text-[#78716C] dark:text-[#CBD5E1] border-[#E5DFD7] dark:border-white/10 hover:text-[#1C1917] dark:hover:text-[#F8FAFC]'
+                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-500 dark:text-emerald-400'
+                : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-white'
             }`}
           >
-            <Timer className={`w-3.5 h-3.5 ${isMetronomeOn ? 'animate-pulse text-[#10B981]' : ''}`} />
-            <span className="hidden xl:inline">Click</span>
+            <Timer className="w-3.5 h-3.5" />
           </button>
         )}
 
-        {/* Loop Toggle */}
         <button
+          type="button"
           onClick={onToggleLoop}
-          title={lang === 'vi' ? 'Bật/tắt lặp lại liên tục' : 'Toggle infinite loop'}
-          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-semibold shadow-xs transition ${
+          title="Loop"
+          className={`w-8 h-8 rounded-lg flex items-center justify-center border transition ${
             isLooping
-              ? 'bg-[#FEF3C7] dark:bg-[#F59E0B]/20 text-[#B45309] dark:text-[#FBBF24] border-[#D97706] dark:border-[#F59E0B] ring-1 ring-[#D97706] dark:ring-[#F59E0B] glow-amber'
-              : 'bg-[#FAF8F5] dark:bg-[#15192C] text-[#78716C] dark:text-[#CBD5E1] border-[#E5DFD7] dark:border-white/10 hover:text-[#1C1917] dark:hover:text-[#F8FAFC]'
+              ? 'bg-amber-500/20 border-amber-500/50 text-amber-600 dark:text-amber-400'
+              : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-white'
           }`}
         >
           <Repeat className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">Loop</span>
         </button>
       </div>
 
-      {/* 3. Right Cluster: Theme Switcher & Primary Playback CTA */}
-      <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+      {/* 3. RIGHT: Theme + Clean Play / Stop Hardware Button */}
+      <div className="flex items-center gap-2 shrink-0">
         {onToggleTheme && (
           <button
+            type="button"
             onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Đổi sang giao diện sáng' : 'Đổi sang giao diện tối'}
-            className="p-2 rounded-xl bg-[#FAF8F5] dark:bg-[#15192C] text-[#78716C] dark:text-[#CBD5E1] hover:text-[#1C1917] dark:hover:text-[#F8FAFC] border border-[#E5DFD7] dark:border-white/10 shadow-xs transition"
             aria-label="Toggle theme"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#71717A] dark:text-[#A1A1AA] hover:bg-black/5 dark:hover:bg-white/10 transition"
           >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-[#F59E0B]" />
-            ) : (
-              <Moon className="w-4 h-4 text-[#78716C]" />
-            )}
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         )}
 
         {isPlaying ? (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onStop}
-              className="pressable flex items-center gap-2 px-3.5 md:px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs md:text-sm shadow-md shadow-rose-600/30 glow-rose transition"
-              title="Dừng phát (Phím Space)"
-            >
-              <Square className="w-4 h-4 fill-current" />
-              <span className="whitespace-nowrap">{t('stopPlayback', lang)}</span>
-            </button>
-            <span className="hidden lg:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FEF3C7] dark:bg-[#F59E0B]/20 text-[#B45309] dark:text-[#FBBF24] border border-[#FDE68A] dark:border-[#F59E0B]/40 animate-pulse glow-amber">
-              {playingMode === 'original'
-                ? t('playingOriginalBadge', lang)
-                : t('playingReharmonizedBadge', lang)}
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={onStop}
+            className="pressable h-8 px-4 rounded-lg bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition"
+          >
+            <Square className="w-3 h-3 fill-current" />
+            <span>{lang === 'vi' ? 'Dừng' : 'Stop'}</span>
+          </button>
         ) : (
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={onPlayOriginal}
-              className="pressable hidden lg:flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#FAF8F5] dark:bg-[#15192C] hover:bg-[#EDE8E1] dark:hover:bg-[#232946] text-[#78716C] dark:text-[#CBD5E1] border border-[#E5DFD7] dark:border-white/10 text-xs font-semibold transition"
-              title={lang === 'vi' ? 'Nghe thử bản gốc cơ bản' : 'Play simple original chords'}
-            >
-              <Play className="w-3 h-3" />
-              <span>Gốc</span>
-            </button>
-
-            <button
-              onClick={onPlayReharmonized}
-              className="pressable flex items-center gap-1.5 md:gap-2 px-3.5 md:px-4 py-2 rounded-xl bg-gradient-to-r from-[#F59E0B] via-[#D97706] to-[#B45309] hover:from-[#FBBF24] hover:to-[#D97706] text-black font-extrabold text-xs md:text-sm shadow-lg shadow-[#F59E0B]/30 dark:shadow-[0_0_20px_rgba(245,158,11,0.5)] transition"
-              title={lang === 'vi' ? 'Phát bản hòa thanh nâng cao (Phím Space)' : 'Play reharmonized progression (Space)'}
-            >
-              <Sparkles className="w-4 h-4 fill-current" />
-              <span className="whitespace-nowrap">{t('playReharmonized', lang)}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onPlayReharmonized}
+            className="pressable h-8 px-4 rounded-lg bg-[#18181B] dark:bg-[#F59E0B] hover:bg-[#27272A] dark:hover:bg-[#FBBF24] text-white dark:text-black font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>{lang === 'vi' ? 'Phát' : 'Play'}</span>
+          </button>
         )}
       </div>
-    </nav>
+    </header>
   );
 };

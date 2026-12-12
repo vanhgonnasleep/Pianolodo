@@ -230,76 +230,55 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
   };
 
   return (
-    <div className="aurora-card bg-[#FFFFFF]/90 dark:bg-[#1C203B]/80 backdrop-blur-xl p-4 md:p-6 border border-[#E5DFD7] dark:border-white/12 rounded-3xl shadow-sm space-y-3 transition-colors">
-      {/* Legend & Active Voicing Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-4">
-          <span className="font-bold text-[#1C1917] dark:text-[#F4F4F6] flex items-center gap-1.5 font-serif">
-            <span>{t('pianoTitle', lang)}</span>
-            {previewChord && (
-              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF3C7] dark:bg-[#F59E0B]/20 text-[#B45309] dark:text-[#FBBF24] font-mono text-[11px] font-bold border border-[#FDE68A] dark:border-[#F59E0B]/40 animate-pulse glow-amber">
-                {previewSource === 'audition' ? (
-                  <Sparkles className="w-3 h-3 text-[#D97706] dark:text-[#F59E0B]" />
-                ) : (
-                  <Eye className="w-3 h-3 text-[#D97706] dark:text-[#F59E0B]" />
-                )}
-                <span>
-                  {previewSource === 'audition'
-                    ? lang === 'vi' ? 'Đang phát thử:' : 'Auditioning:'
-                    : lang === 'vi' ? 'Xem trước:' : 'Previewing:'}{' '}
-                  {previewChord.symbol}
-                </span>
-              </span>
-            )}
+    <div className="rounded-2xl border border-black/[0.08] dark:border-white/[0.09] bg-[#FFFFFF]/90 dark:bg-[#0D101B] p-3.5 md:p-4 shadow-xl space-y-2.5 transition-colors">
+      {/* Ultra-Clean Minimal Keyboard Header (Zero Text Clutter!) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
+        <div className="flex flex-wrap items-center gap-3.5">
+          <span className="flex items-center gap-1.5 font-semibold text-blue-600 dark:text-blue-400">
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" />
+            {t('leftHand', lang)}
           </span>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1.5 font-semibold text-[#2563EB] dark:text-[#3B82F6]">
-              <span className="w-3 h-3 rounded-full bg-[#2563EB] dark:bg-[#3B82F6] inline-block shadow-xs dark:shadow-[0_0_8px_#3B82F6]" />
-              {t('leftHand', lang)}
+          <span className="flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
+            {t('rightHand', lang)}
+          </span>
+          <span className="hidden sm:flex items-center gap-1 text-[#71717A] dark:text-[#A1A1AA]">
+            <Lock className="w-3 h-3 text-amber-500" />
+            {t('keptNotesLegend', lang)}
+          </span>
+          {previewChord && (
+            <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 font-mono text-[11px] font-bold">
+              {previewSource === 'audition' ? (
+                <Sparkles className="w-3 h-3" />
+              ) : (
+                <Eye className="w-3 h-3" />
+              )}
+              <span>{previewChord.symbol}</span>
             </span>
-            <span className="flex items-center gap-1.5 font-semibold text-[#D97706] dark:text-[#F59E0B]">
-              <span className="w-3 h-3 rounded-full bg-[#D97706] dark:bg-[#F59E0B] inline-block shadow-xs dark:shadow-[0_0_8px_#F59E0B]" />
-              {t('rightHand', lang)}
-            </span>
-            <span className="flex items-center gap-1.5 text-[#78716C] dark:text-[#9494A6]">
-              <Lock className="w-3.5 h-3.5 text-[#D97706] dark:text-[#F59E0B]" />
-              {t('keptNotesLegend', lang)}
-            </span>
-            {previewChord && (
-              <span className="flex items-center gap-1.5 font-semibold text-[#0284C7] dark:text-[#06B6D4]">
-                <span className="w-3 h-3 rounded-full border-2 border-dashed border-[#06B6D4] bg-[#06B6D4]/20 inline-block" />
-                {lang === 'vi' ? 'Ghost Voicing' : 'Ghost Preview'}
-              </span>
-            )}
-          </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setShowFingering((prev) => !prev)}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
-              showFingering
-                ? 'bg-[#FEF3C7] dark:bg-[#F59E0B]/20 text-[#92400E] dark:text-[#FBBF24] border-[#FDE68A] dark:border-[#F59E0B]/40'
-                : 'bg-[#FAF8F5] dark:bg-[#181824] text-[#78716C] dark:text-[#9494A6] border-[#E5DFD7] dark:border-[#2E2E42]'
-            }`}
-            title="Bật/tắt số ngón tay gợi ý (1-5)"
-          >
-            <Hand className="w-3.5 h-3.5" />
-            <span>{lang === 'vi' ? 'Số ngón tay (1-5)' : 'Finger Numbers'}</span>
-          </button>
-
-          <div className="text-[#78716C] dark:text-[#9494A6] text-xs font-mono hidden sm:block">
-            {t('fingerZone', lang)}
-          </div>
-        </div>
+        <button
+          onClick={() => setShowFingering((prev) => !prev)}
+          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+            showFingering
+              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
+              : 'bg-black/[0.03] dark:bg-white/[0.04] text-[#71717A] dark:text-[#A1A1AA] border-black/[0.08] dark:border-white/[0.08]'
+          }`}
+          title="Số ngón tay (1-5)"
+        >
+          <Hand className="w-3 h-3" />
+          <span>{lang === 'vi' ? 'Số ngón' : 'Fingers'}</span>
+        </button>
       </div>
 
-      {/* Piano Scrollable Viewport with Voice-Leading SVG Overlay */}
-      <div
-        ref={containerRef}
-        className="overflow-x-auto rounded-xl border border-[#E5DFD7] dark:border-[#272736] bg-[#FAF8F5] dark:bg-[#09090B] p-3 shadow-inner scrollbar-thin relative"
-      >
+      {/* Hardware Piano Frame with Subtle Steinway Crimson Felt Strip */}
+      <div className="rounded-xl overflow-hidden border border-black/15 dark:border-white/10 bg-[#ECEAE4] dark:bg-[#06070B] shadow-inner">
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#581C1C] via-[#991B1B] to-[#581C1C] opacity-85" />
+        <div
+          ref={containerRef}
+          className="overflow-x-auto px-3 pb-3 pt-1 scrollbar-thin relative"
+        >
         <div
           className="relative select-none mx-auto"
           style={{ width: `${whiteCount * whiteKeyWidth}px`, height: `${whiteKeyHeight + 24}px` }}
@@ -456,6 +435,7 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
               );
             })}
           </div>
+        </div>
         </div>
       </div>
     </div>

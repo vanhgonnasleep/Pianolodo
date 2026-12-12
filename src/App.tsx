@@ -17,20 +17,23 @@ import { InstrumentToneType, pianoAudioEngine } from './audio/pianoAudioEngine';
 import { initWebMidi } from './audio/webMidiService';
 import { VIBE_PROFILES } from './data/curriculum';
 import { t } from './i18n/translations';
-import { ClarionSidebar, NavTabId, SavedSongBookmark } from './components/ClarionSidebar';
+import { NavTabId, SavedSongBookmark } from './components/ClarionSidebar';
 import { ClarionTopNav } from './components/ClarionTopNav';
-import { ProgressionControlBar } from './components/ProgressionControlBar';
+import { StudioHeroStage } from './components/StudioHeroStage';
 import { ChordTimeline } from './components/ChordTimeline';
 import { Piano88Keyboard } from './components/Piano88Keyboard';
 import { NotationAndNotesPanel } from './components/NotationAndNotesPanel';
 import { ExplanationAndCurriculum } from './components/ExplanationAndCurriculum';
+import { ChordCadenceWorkbench } from './components/ChordCadenceWorkbench';
+import { AiProgressionSuggester } from './components/AiProgressionSuggester';
+import { CircleOfFifths } from './components/CircleOfFifths';
 import { FocusMusicModal } from './components/FocusMusicModal';
 import { SongChordAnalyzerModal } from './components/SongChordAnalyzerModal';
 import { useHoverPreview } from './hooks/useHoverPreview';
 import { useQwertyPiano } from './hooks/useQwertyPiano';
 import { downloadMidiFile } from './engine/midiExporter';
 import { serializeStudioStateToUrl, parseStudioStateFromUrl } from './engine/urlStateSync';
-import { Check } from 'lucide-react';
+import { Check, Wand2, Compass, Sparkles, Music, Volume2 } from 'lucide-react';
 import { Note } from '@tonaljs/tonal';
 
 // Code-split Lazy Secondary Views for Optimized Bundle Size
@@ -70,7 +73,7 @@ export const App: React.FC = () => {
   const [voicingTopology, setVoicingTopology] = useState<VoicingTopology>('ergonomic-split');
   const [theoryDepth, setTheoryDepth] = useState<'beginner' | 'pro'>('pro');
   const [activeChordIndex, setActiveChordIndex] = useState<number>(0);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [studioDockTab, setStudioDockTab] = useState<'sheet' | 'cadence' | 'compass' | 'ai'>('sheet');
   const [isMetronomeOn, setIsMetronomeOn] = useState<boolean>(false);
   const [midiLiveMidis, setMidiLiveMidis] = useState<number[]>([]);
   const [savedSongs, setSavedSongs] = useState<SavedSongBookmark[]>(() => {
@@ -491,15 +494,6 @@ export const App: React.FC = () => {
   const activeChord = progressionState.reharmonizedChords[activeChordIndex] || null;
   const progressionChordsStr = progressionState.reharmonizedChords.map((c) => c.symbol).join(' - ');
 
-  // Compute average voice-leading smoothness score
-  const avgSmoothness = useMemo(() => {
-    const chords = progressionState.reharmonizedChords;
-    if (chords.length <= 1) return 100;
-    const scores = chords.slice(1).map((c) => c.voiceLeading?.smoothnessScore ?? 85);
-    const sum = scores.reduce((a, b) => a + b, 0);
-    return Math.round(sum / scores.length);
-  }, [progressionState.reharmonizedChords]);
-
   const handleApplySongAccompaniment = (formula: string, newKey: string, newVibe: VibeId) => {
     setRawInput(formula);
     setKeyRoot(newKey);
@@ -513,183 +507,241 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen relative bg-[#FAF8F5] dark:bg-[#16192E] dark:bg-[linear-gradient(145deg,#16192E_0%,#1C203B_50%,#231E3D_100%)] text-[#1C1917] dark:text-[#F8FAFC] flex font-sans selection:bg-[#FDE68A] selection:text-[#78350F] dark:selection:bg-[#F59E0B] dark:selection:text-[#09090B] transition-colors overflow-x-hidden">
-      {/* 3 Luminous Ambient Mesh Gradient Orbs (Non-intrusive backdrop) */}
+    <div className="min-h-screen relative bg-[#F8F7F4] dark:bg-[#0B0D14] text-[#18181B] dark:text-[#FAFAFA] flex flex-col font-sans selection:bg-amber-300 selection:text-black transition-colors overflow-x-hidden">
+      {/* Subtle Single Ambient Studio Wash (Zero Neon Slop) */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-        {/* Top-Left Aurora Orb: Violet/Lavender */}
         <div
-          className="absolute -top-[15%] -left-[10%] w-[55vw] h-[55vw] rounded-full blur-[110px] opacity-70 pointer-events-none"
+          className="absolute -top-[20%] left-[15%] w-[70vw] h-[55vh] rounded-full blur-[130px] opacity-40 dark:opacity-55"
           style={{
-            background: 'radial-gradient(circle, rgba(139, 92, 246, 0.28) 0%, transparent 65%)',
-          }}
-        />
-        {/* Top-Right Aurora Orb: Cyan/Sky */}
-        <div
-          className="absolute -top-[10%] -right-[10%] w-[50vw] h-[50vw] rounded-full blur-[110px] opacity-70 pointer-events-none"
-          style={{
-            background: 'radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, transparent 65%)',
-          }}
-        />
-        {/* Bottom-Center Warm Orb: Amber/Champagne */}
-        <div
-          className="absolute -bottom-[20%] left-[25%] w-[60vw] h-[60vw] rounded-full blur-[130px] opacity-60 pointer-events-none"
-          style={{
-            background: 'radial-gradient(circle, rgba(251, 191, 36, 0.18) 0%, transparent 70%)',
+            background: 'radial-gradient(ellipse, rgba(99, 102, 241, 0.18) 0%, rgba(245, 158, 11, 0.08) 45%, transparent 75%)',
           }}
         />
       </div>
 
-      {/* 1. Left Clarion Docked Sidebar & Mobile Slide-Over Drawer */}
-      <div className="relative z-30 flex-shrink-0">
-        <ClarionSidebar
-          currentTab={activeTab}
-          onSelectTab={setActiveTab}
-          lang={lang}
-          onToggleLang={setLang}
-          activeProgressionSummary={{
-            rawInput,
-            keyRoot,
-            chordCount: progressionState.reharmonizedChords.length,
-            avgSmoothness,
-          }}
-          onOpenSongAnalyzer={() => setIsSongAnalyzerOpen(true)}
-          isOpenMobile={isMobileMenuOpen}
-          onCloseMobile={() => setIsMobileMenuOpen(false)}
-          savedSongs={savedSongs}
-          onLoadSavedSong={handleLoadSavedSong}
-          onDeleteSavedSong={handleDeleteSavedSong}
-        />
-      </div>
+      {/* Unified Floating Studio Top Header (Zero Bulky Sidebar!) */}
+      <ClarionTopNav
+        currentTab={activeTab}
+        onSelectTab={setActiveTab}
+        keyRoot={keyRoot}
+        onKeyChange={handleKeyChange}
+        onTranspose={handleTranspose}
+        instrumentTone={instrumentTone}
+        onInstrumentChange={handleInstrumentChange}
+        isPlaying={isPlaying}
+        playingMode={playingMode}
+        onPlayOriginal={handlePlayOriginal}
+        onPlayReharmonized={handlePlayReharmonized}
+        onStop={handleStop}
+        groove={groove}
+        onGrooveChange={setGroove}
+        bpm={bpm}
+        onBpmChange={setBpm}
+        isLooping={isLooping}
+        onToggleLoop={() => setIsLooping((prev) => !prev)}
+        isMetronomeOn={isMetronomeOn}
+        onToggleMetronome={handleToggleMetronome}
+        lang={lang}
+        onToggleLang={setLang}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        theoryDepth={theoryDepth}
+        onToggleTheoryDepth={handleToggleTheoryDepth}
+        onExportMidi={handleExportMidi}
+        onShareUrl={handleShareUrl}
+        onOpenSongAnalyzer={() => setIsSongAnalyzerOpen(true)}
+        savedSongs={savedSongs}
+        onLoadSavedSong={handleLoadSavedSong}
+        onDeleteSavedSong={handleDeleteSavedSong}
+      />
 
-      {/* 2. Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto overflow-x-hidden relative z-10">
-        {/* Clarion Top Nav */}
-        <ClarionTopNav
-          keyRoot={keyRoot}
-          onKeyChange={handleKeyChange}
-          onTranspose={handleTranspose}
-          instrumentTone={instrumentTone}
-          onInstrumentChange={handleInstrumentChange}
-          isPlaying={isPlaying}
-          playingMode={playingMode}
-          onPlayOriginal={handlePlayOriginal}
-          onPlayReharmonized={handlePlayReharmonized}
-          onStop={handleStop}
-          groove={groove}
-          onGrooveChange={setGroove}
-          bpm={bpm}
-          onBpmChange={setBpm}
-          isLooping={isLooping}
-          onToggleLoop={() => setIsLooping((prev) => !prev)}
-          isMetronomeOn={isMetronomeOn}
-          onToggleMetronome={handleToggleMetronome}
-          lang={lang}
-          onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          theoryDepth={theoryDepth}
-          onToggleTheoryDepth={handleToggleTheoryDepth}
-          onExportMidi={handleExportMidi}
-          onShareUrl={handleShareUrl}
-          onOpenSongAnalyzer={() => setIsSongAnalyzerOpen(true)}
-        />
+      {/* Global Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-16 right-5 z-50 bg-[#18181B] dark:bg-[#1C203B] text-white px-4 py-2 rounded-xl shadow-xl border border-white/15 text-xs font-bold flex items-center gap-2">
+          <Check className="w-3.5 h-3.5 text-emerald-400" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
 
-        {/* Global Toast Notification */}
-        {toastMessage && (
-          <div className="fixed top-20 right-6 z-50 bg-[#1C1917] dark:bg-[#1C203B] text-white dark:text-[#F8FAFC] px-4 py-2.5 rounded-xl shadow-lg border border-[#E5DFD7] dark:border-white/15 text-xs font-bold flex items-center gap-2 animate-bounce glow-amber">
-            <Check className="w-4 h-4 text-emerald-400" />
-            <span>{toastMessage}</span>
+      {/* Full-Width Widescreen Studio Stage */}
+      <main className="relative z-10 flex-1 w-full max-w-[1380px] mx-auto px-3 sm:px-6 py-4 md:py-5 space-y-4">
+        {/* TAB 1: HERO PIANO STUDIO */}
+        {activeTab === 'studio' && (
+          <div className="space-y-4">
+            {/* 1. Hero Chord Spotlight + Crisp Command Strip */}
+            <StudioHeroStage
+              activeChord={activeChord}
+              rawInput={rawInput}
+              onInputChange={handleInputChange}
+              vibe={vibe}
+              onVibeChange={handleVibeChange}
+              spiceLevel={spiceLevel}
+              onSpiceChange={handleSpiceChange}
+              voicingTopology={voicingTopology}
+              onVoicingTopologyChange={handleVoicingTopologyChange}
+              onSelectPreset={handleSelectPreset}
+              onOpenSongAnalyzer={() => setIsSongAnalyzerOpen(true)}
+              detectedChord={detectedChord}
+              onAppendDetectedChord={handleAppendDetectedChord}
+              lang={lang}
+            />
+
+            {/* 2. Hardware Chord Pads Strip */}
+            <ChordTimeline
+              originalChords={progressionState.originalChords}
+              reharmonizedChords={progressionState.reharmonizedChords}
+              activeChordIndex={activeChordIndex}
+              onSelectChord={handleSelectChord}
+              isPlaying={isPlaying}
+              playingIndex={playingIndex}
+              playingMode={playingMode}
+              onPlayOriginal={handlePlayOriginal}
+              onPlayReharmonized={handlePlayReharmonized}
+              onStop={handleStop}
+              groove={groove}
+              onGrooveChange={setGroove}
+              bpm={bpm}
+              onBpmChange={setBpm}
+              onInsertBridge={handleInsertBridge}
+              onRemoveChordAt={handleRemoveChordAt}
+              onExportMidi={handleExportMidi}
+              onShareUrl={handleShareUrl}
+              onSaveSong={handleSaveCurrentSong}
+              keyRoot={keyRoot}
+              vibe={vibe}
+              lang={lang}
+              onHoverChord={startHover}
+              onLeaveHover={endHover}
+            />
+
+            {/* 3. HERO 3D PIANO KEYBOARD — ALWAYS ABOVE THE FOLD! */}
+            <Piano88Keyboard
+              activeChord={activeChord}
+              previewChord={previewState?.chord}
+              previewSource={previewState?.source}
+              liveMidis={combinedLiveMidis}
+              lang={lang}
+            />
+
+            {/* 4. BELOW THE FOLD: Clean Single-Row Tool Switcher (Zero Text Walls!) */}
+            <div className="pt-2 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] dark:border-white/[0.08] pb-2.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setStudioDockTab('sheet')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                      studioDockTab === 'sheet'
+                        ? 'bg-[#18181B] dark:bg-white text-white dark:text-black'
+                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                    }`}
+                  >
+                    <Music className="w-3.5 h-3.5" />
+                    <span>{lang === 'vi' ? 'Khuông nhạc & Giải thích' : 'Sheet & Notes'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setStudioDockTab('cadence')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                      studioDockTab === 'cadence'
+                        ? 'bg-[#18181B] dark:bg-white text-white dark:text-black'
+                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                    }`}
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    <span>{lang === 'vi' ? 'Chèn 2-5-1' : '2-5-1 Builder'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setStudioDockTab('compass')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                      studioDockTab === 'compass'
+                        ? 'bg-[#18181B] dark:bg-white text-white dark:text-black'
+                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                    }`}
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                    <span>{lang === 'vi' ? 'Vòng Bậc 5' : 'Circle of 5ths'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setStudioDockTab('ai')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                      studioDockTab === 'ai'
+                        ? 'bg-[#18181B] dark:bg-white text-white dark:text-black'
+                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{lang === 'vi' ? 'AI 5 Phong Cách' : '5 Styles AI'}</span>
+                  </button>
+                </div>
+
+                {/* Subtle Hover Scrub Toggle */}
+                <button
+                  type="button"
+                  onClick={toggleHoverScrub}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 border transition ${
+                    hoverScrubEnabled
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/40'
+                      : 'text-[#71717A] dark:text-[#A1A1AA] border-black/[0.08] dark:border-white/[0.08]'
+                  }`}
+                >
+                  <Volume2 className="w-3 h-3" />
+                  <span>{lang === 'vi' ? 'Rê chuột nghe' : 'Hover Sound'}</span>
+                </button>
+              </div>
+
+              {studioDockTab === 'sheet' && (
+                <div className="space-y-4">
+                  <NotationAndNotesPanel activeChord={activeChord} lang={lang} />
+                  <ExplanationAndCurriculum
+                    activeChord={activeChord}
+                    isCurriculumOpen={isCurriculumDrawerOpen}
+                    onCloseCurriculum={() => setIsCurriculumDrawerOpen(false)}
+                    onSelectProgressionFormula={(formula) => handleInputChange(formula)}
+                    lang={lang}
+                  />
+                </div>
+              )}
+
+              {studioDockTab === 'cadence' && (
+                <ChordCadenceWorkbench
+                  rawInput={rawInput}
+                  onInputChange={handleInputChange}
+                  keyRoot={keyRoot}
+                  lang={lang}
+                  onHoverChord={startHover}
+                  onLeaveHover={endHover}
+                  onAuditionChord={setAuditionPreview}
+                />
+              )}
+
+              {studioDockTab === 'compass' && (
+                <CircleOfFifths
+                  currentKey={keyRoot}
+                  onSelectKey={handleKeyChange}
+                  activeChordSymbol={activeChord?.symbol}
+                  lang={lang}
+                />
+              )}
+
+              {studioDockTab === 'ai' && (
+                <AiProgressionSuggester
+                  options={progressionOptions}
+                  currentRawInput={rawInput}
+                  onSelectOption={handleSelectProgressionOption}
+                  lang={lang}
+                  onHoverChord={startHover}
+                  onLeaveHover={endHover}
+                  onAuditionChord={setAuditionPreview}
+                />
+              )}
+            </div>
           </div>
         )}
-
-        {/* Tab Content Router */}
-        <main className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
-          {/* TAB 1: STUDIO */}
-          {activeTab === 'studio' && (
-            <div className="space-y-5">
-              {/* Progression Control & Harmonic Workbench */}
-              <ProgressionControlBar
-                rawInput={rawInput}
-                onInputChange={handleInputChange}
-                keyRoot={keyRoot}
-                onKeyChange={handleKeyChange}
-                onTranspose={handleTranspose}
-                vibe={vibe}
-                onVibeChange={handleVibeChange}
-                spiceLevel={spiceLevel}
-                onSpiceChange={handleSpiceChange}
-                voicingTopology={voicingTopology}
-                onVoicingTopologyChange={handleVoicingTopologyChange}
-                instrumentTone={instrumentTone}
-                onInstrumentChange={handleInstrumentChange}
-                onSelectPreset={handleSelectPreset}
-                onOpenCurriculum={() => setIsCurriculumDrawerOpen(true)}
-                onOpenFocusMusic={() => setIsFocusModalOpen(true)}
-                onOpenSongAnalyzer={() => setIsSongAnalyzerOpen(true)}
-                avgSmoothness={avgSmoothness}
-                lang={lang}
-                onToggleLang={setLang}
-                progressionOptions={progressionOptions}
-                onSelectProgressionOption={handleSelectProgressionOption}
-                onHoverChord={startHover}
-                onLeaveHover={endHover}
-                onAuditionChord={setAuditionPreview}
-                hoverScrubEnabled={hoverScrubEnabled}
-                onToggleHoverScrub={toggleHoverScrub}
-                detectedChord={detectedChord}
-                onAppendDetectedChord={handleAppendDetectedChord}
-              />
-
-              {/* Interactive Chord Timeline with Live Hover Preview */}
-              <ChordTimeline
-                originalChords={progressionState.originalChords}
-                reharmonizedChords={progressionState.reharmonizedChords}
-                activeChordIndex={activeChordIndex}
-                onSelectChord={handleSelectChord}
-                isPlaying={isPlaying}
-                playingIndex={playingIndex}
-                playingMode={playingMode}
-                onPlayOriginal={handlePlayOriginal}
-                onPlayReharmonized={handlePlayReharmonized}
-                onStop={handleStop}
-                groove={groove}
-                onGrooveChange={setGroove}
-                bpm={bpm}
-                onBpmChange={setBpm}
-                onInsertBridge={handleInsertBridge}
-                onRemoveChordAt={handleRemoveChordAt}
-                onExportMidi={handleExportMidi}
-                onShareUrl={handleShareUrl}
-                onSaveSong={handleSaveCurrentSong}
-                keyRoot={keyRoot}
-                vibe={vibe}
-                lang={lang}
-                onHoverChord={startHover}
-                onLeaveHover={endHover}
-              />
-
-              {/* 88-Key Split-Hand Piano Keyboard with Ghost Voicing, 3D tactile keys & Live QWERTY/MIDI highlights */}
-              <Piano88Keyboard
-                activeChord={activeChord}
-                previewChord={previewState?.chord}
-                previewSource={previewState?.source}
-                liveMidis={combinedLiveMidis}
-                lang={lang}
-              />
-
-              {/* Notation & Literal Notes Panel */}
-              <NotationAndNotesPanel activeChord={activeChord} lang={lang} />
-
-              {/* Plain-Vietnamese / English Explanations & Curriculum Drawer */}
-              <ExplanationAndCurriculum
-                activeChord={activeChord}
-                isCurriculumOpen={isCurriculumDrawerOpen}
-                onCloseCurriculum={() => setIsCurriculumDrawerOpen(false)}
-                onSelectProgressionFormula={(formula) => handleInputChange(formula)}
-                lang={lang}
-              />
-            </div>
-          )}
 
           {/* TAB 2: PRACTICE GYM & EAR TRAINING */}
           {activeTab === 'practice' && (
@@ -770,17 +822,13 @@ export const App: React.FC = () => {
           lang={lang}
         />
 
-        {/* Executive Footer */}
-        <footer className="mt-auto py-5 px-6 md:px-8 border-t border-[#E5DFD7] dark:border-white/10 bg-[#F7F4EE]/90 dark:bg-[#15192C]/80 backdrop-blur-md text-xs text-[#78716C] dark:text-[#CBD5E1] flex flex-wrap items-center justify-between gap-4 transition-colors">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#10B981] pulse-dot shadow-[0_0_8px_#10B981]" />
-            <span className="dark:text-[#F8FAFC]">{t('footerLeft', lang)}</span>
-          </div>
-          <div className="text-[11px] text-[#A8A29E] dark:text-[#9494A8] font-mono">
-            {t('footerRight', lang)}
-          </div>
+        {/* Minimal Quiet Studio Footer */}
+        <footer className="relative z-10 mt-auto py-3 px-6 border-t border-black/[0.06] dark:border-white/[0.06] text-[11px] text-[#71717A] dark:text-[#71717A] flex items-center justify-between">
+          <span className="font-mono">Pianolodo</span>
+          <span className="font-mono hidden sm:inline">
+            Space: Play/Stop · A–K: Play Piano · ←/→: Step Chord
+          </span>
         </footer>
-      </div>
     </div>
   );
 };
