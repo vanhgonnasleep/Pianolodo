@@ -41,4 +41,20 @@ describe('Practice Gym & Ear Training (Pianolodo 3.0)', () => {
     expect(screen.getByText(/Nghe & Nhận Diện Màu Sắc Hợp Âm/i)).toBeTruthy();
     expect(screen.getByText(/Nghe Lại Âm Thanh/i)).toBeTruthy();
   });
+
+  it('switches to Note & Melody Ear Dictation mode and renders single-note / melody trainer with black keys', () => {
+    render(
+      <PracticeGymView
+        chords={chords}
+        keyRoot="C"
+        lang="vi"
+      />
+    );
+
+    const dictationBtn = screen.getByRole('button', { name: /Luyện Nghe Chép Nốt/i });
+    fireEvent.click(dictationBtn);
+
+    expect(screen.getByText(/Luyện Tai Nghe Bắt Nốt & Chép Câu Giai Điệu/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Cấp 2: Chép Câu 3–4 Nốt/i })).toBeTruthy();
+  });
 });

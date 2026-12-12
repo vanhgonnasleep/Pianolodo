@@ -17,7 +17,7 @@ import { InstrumentToneType, pianoAudioEngine } from './audio/pianoAudioEngine';
 import { initWebMidi } from './audio/webMidiService';
 import { VIBE_PROFILES } from './data/curriculum';
 import { t } from './i18n/translations';
-import { ClarionSidebar, NavTabId } from './components/ClarionSidebar';
+import { ClarionSidebar, NavTabId, SavedSongBookmark } from './components/ClarionSidebar';
 import { ClarionTopNav } from './components/ClarionTopNav';
 import { ProgressionControlBar } from './components/ProgressionControlBar';
 import { ChordTimeline } from './components/ChordTimeline';
@@ -40,16 +40,48 @@ const FocusMusicView = lazy(() => import('./components/FocusMusicView'));
 const MidiSettingsView = lazy(() => import('./components/MidiSettingsView'));
 const PracticeGymView = lazy(() => import('./components/PracticeGymView'));
 
+const SESSION_STORAGE_KEY = 'pianolodo_session_v4';
+const SAVED_SONGS_STORAGE_KEY = 'pianolodo_saved_songs_v4';
+
+function loadInitialSession(): Partial<{
+  rawInput: string;
+  keyRoot: string;
+  vibe: VibeId;
+  bpm: number;
+  groove: GroovePatternId;
+}> {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
 export const App: React.FC = () => {
+  const initialSession = useMemo(() => loadInitialSession(), []);
   const [lang, setLang] = useState<Language>('vi');
   const [activeTab, setActiveTab] = useState<NavTabId>('studio');
-  const [rawInput, setRawInput] = useState<string>('2 - 5 - 1');
-  const [keyRoot, setKeyRoot] = useState<string>('C');
-  const [vibe, setVibe] = useState<VibeId>('pop-ballad');
+  const [rawInput, setRawInput] = useState<string>(initialSession.rawInput || '2 - 5 - 1');
+  const [keyRoot, setKeyRoot] = useState<string>(initialSession.keyRoot || 'C');
+  const [vibe, setVibe] = useState<VibeId>(initialSession.vibe || 'pop-ballad');
   const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>(1);
   const [voicingTopology, setVoicingTopology] = useState<VoicingTopology>('ergonomic-split');
   const [theoryDepth, setTheoryDepth] = useState<'beginner' | 'pro'>('pro');
   const [activeChordIndex, setActiveChordIndex] = useState<number>(0);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isMetronomeOn, setIsMetronomeOn] = useState<boolean>(false);
+  const [midiLiveMidis, setMidiLiveMidis] = useState<number[]>([]);
+  const [savedSongs, setSavedSongs] = useState<SavedSongBookmark[]>(() => {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    try {
+      const raw = window.localStorage.getItem(SAVED_SONGS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
   // Midnight Synth Studio Default Theme
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -85,8 +117,8 @@ export const App: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [playingIndex, setPlayingIndex] = useState<number | null>(null);
   const [playingMode, setPlayingMode] = useState<'original' | 'reharmonized' | null>(null);
-  const [groove, setGroove] = useState<GroovePatternId>('ballad-arpeggio');
-  const [bpm, setBpm] = useState<number>(85);
+  const [groove, setGroove] = useState<GroovePatternId>(initialSession.groove || 'ballad-arpeggio');
+  const [bpm, setBpm] = useState<number>(initialSession.bpm || 85);
   const [instrumentTone, setInstrumentTone] = useState<InstrumentToneType>('grand-piano');
   const [isLooping, setIsLooping] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -155,14 +187,109 @@ export const App: React.FC = () => {
     }
   }, [activeChordIndex, progressionState.reharmonizedChords.length]);
 
+  // Auto-persist Studio session in localStorage so refreshing never loses work
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem(
+          SESSION_STORAGE_KEY,
+          JSON.stringify({ rawInput, keyRoot, vibe, bpm, groove })
+        );
+      } catch {
+        // ignore quota error
+      }
+    }
+  }, [rawInput, keyRoot, vibe, bpm, groove]);
+
   useEffect(() => {
     initWebMidi(
       (noteMidi) => {
         pianoAudioEngine.playNote(Note.fromMidi(noteMidi), '4n');
+        setMidiLiveMidis((prev) => Array.from(new Set([...prev, noteMidi])));
       },
-      () => {}
+      (noteMidi) => {
+        setMidiLiveMidis((prev) => prev.filter((m) => m !== noteMidi));
+      }
     );
   }, []);
+
+  const combinedLiveMidis = useMemo(
+    () => Array.from(new Set([...qwertyMidis, ...midiLiveMidis])),
+    [qwertyMidis, midiLiveMidis]
+  );
+
+  const handleToggleMetronome = () => {
+    setIsMetronomeOn((prev) => {
+      const next = !prev;
+      pianoAudioEngine.setMetronomeEnabled(next);
+      if (next && !isPlaying) {
+        pianoAudioEngine.startStandaloneMetronome(bpm);
+      } else {
+        pianoAudioEngine.stopStandaloneMetronome();
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (isMetronomeOn && !isPlaying) {
+      pianoAudioEngine.startStandaloneMetronome(bpm);
+    } else if (isPlaying) {
+      pianoAudioEngine.stopStandaloneMetronome();
+    }
+  }, [bpm, isMetronomeOn, isPlaying]);
+
+  const handleSaveCurrentSong = () => {
+    const newBookmark: SavedSongBookmark = {
+      id: `song-${Date.now()}`,
+      title: `${rawInput.slice(0, 26)}${rawInput.length > 26 ? '…' : ''}`,
+      rawInput,
+      keyRoot,
+      vibe,
+      bpm,
+      createdAt: Date.now(),
+    };
+    setSavedSongs((prev) => {
+      const updated = [newBookmark, ...prev.filter((s) => s.rawInput !== rawInput || s.keyRoot !== keyRoot)].slice(0, 20);
+      try {
+        window.localStorage.setItem(SAVED_SONGS_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+    showToast(lang === 'vi' ? '⭐ Đã lưu bản phối vào Tủ bài cá nhân!' : '⭐ Saved song to your library!');
+  };
+
+  const handleLoadSavedSong = (song: SavedSongBookmark) => {
+    setCustomState(null);
+    setRawInput(song.rawInput);
+    setKeyRoot(song.keyRoot);
+    setVibe(song.vibe);
+    setBpm(song.bpm);
+    setActiveTab('studio');
+    showToast(lang === 'vi' ? `Đã mở bài: ${song.title}` : `Loaded: ${song.title}`);
+  };
+
+  const handleDeleteSavedSong = (id: string) => {
+    setSavedSongs((prev) => {
+      const updated = prev.filter((s) => s.id !== id);
+      try {
+        window.localStorage.setItem(SAVED_SONGS_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  };
+
+  const handleRemoveChordAt = (idx: number) => {
+    const remaining = progressionState.reharmonizedChords.filter((_, i) => i !== idx);
+    if (remaining.length === 0) return;
+    setCustomState(null);
+    setRawInput(remaining.map((c) => c.originalSymbol || c.symbol).join(' - '));
+    setActiveChordIndex((prev) => Math.min(prev, remaining.length - 1));
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -350,7 +477,8 @@ export const App: React.FC = () => {
           if (ch) pianoAudioEngine.playVoicedChord(ch, 'block');
           return next;
         });
-      } else if (e.code === 'KeyH') {
+      } else if (e.altKey && e.code === 'KeyH') {
+        // Alt+H toggles Hover Scrub so plain KeyH stays 100% dedicated to Piano Note A4!
         e.preventDefault();
         toggleHoverScrub();
       }
@@ -411,8 +539,8 @@ export const App: React.FC = () => {
         />
       </div>
 
-      {/* 1. Left Clarion Docked Sidebar */}
-      <div className="relative z-10 flex-shrink-0">
+      {/* 1. Left Clarion Docked Sidebar & Mobile Slide-Over Drawer */}
+      <div className="relative z-30 flex-shrink-0">
         <ClarionSidebar
           currentTab={activeTab}
           onSelectTab={setActiveTab}
@@ -425,6 +553,11 @@ export const App: React.FC = () => {
             avgSmoothness,
           }}
           onOpenSongAnalyzer={() => setIsSongAnalyzerOpen(true)}
+          isOpenMobile={isMobileMenuOpen}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
+          savedSongs={savedSongs}
+          onLoadSavedSong={handleLoadSavedSong}
+          onDeleteSavedSong={handleDeleteSavedSong}
         />
       </div>
 
@@ -433,6 +566,7 @@ export const App: React.FC = () => {
         {/* Clarion Top Nav */}
         <ClarionTopNav
           keyRoot={keyRoot}
+          onKeyChange={handleKeyChange}
           onTranspose={handleTranspose}
           instrumentTone={instrumentTone}
           onInstrumentChange={handleInstrumentChange}
@@ -447,7 +581,10 @@ export const App: React.FC = () => {
           onBpmChange={setBpm}
           isLooping={isLooping}
           onToggleLoop={() => setIsLooping((prev) => !prev)}
+          isMetronomeOn={isMetronomeOn}
+          onToggleMetronome={handleToggleMetronome}
           lang={lang}
+          onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           theoryDepth={theoryDepth}
@@ -520,6 +657,10 @@ export const App: React.FC = () => {
                 bpm={bpm}
                 onBpmChange={setBpm}
                 onInsertBridge={handleInsertBridge}
+                onRemoveChordAt={handleRemoveChordAt}
+                onExportMidi={handleExportMidi}
+                onShareUrl={handleShareUrl}
+                onSaveSong={handleSaveCurrentSong}
                 keyRoot={keyRoot}
                 vibe={vibe}
                 lang={lang}
@@ -527,12 +668,12 @@ export const App: React.FC = () => {
                 onLeaveHover={endHover}
               />
 
-              {/* 88-Key Split-Hand Piano Keyboard with Ghost Voicing, 3D tactile keys & Live QWERTY highlights */}
+              {/* 88-Key Split-Hand Piano Keyboard with Ghost Voicing, 3D tactile keys & Live QWERTY/MIDI highlights */}
               <Piano88Keyboard
                 activeChord={activeChord}
                 previewChord={previewState?.chord}
                 previewSource={previewState?.source}
-                liveMidis={qwertyMidis}
+                liveMidis={combinedLiveMidis}
                 lang={lang}
               />
 
@@ -557,6 +698,7 @@ export const App: React.FC = () => {
                 chords={progressionState.reharmonizedChords}
                 keyRoot={keyRoot}
                 lang={lang}
+                liveMidis={combinedLiveMidis}
               />
             </Suspense>
           )}

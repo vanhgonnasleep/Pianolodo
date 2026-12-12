@@ -1,4 +1,4 @@
-import { Chord, Note } from '@tonaljs/tonal';
+import { Chord, Key, Note } from '@tonaljs/tonal';
 
 export interface DetectedNoteEvent {
   note: string;         // e.g. "C3", "G3", "E4"
@@ -75,37 +75,50 @@ export interface ContinuousCaptureCallbacks {
 }
 
 export interface ContinuousCaptureSession {
-  /** Stops capturing immediately and returns the finalized full-song SongAnalysisResult */
   stopAndFinalize: () => Promise<SongAnalysisResult>;
-  /** Cancels and discards capture */
   cancel: () => void;
 }
 
+export const PITCH_CLASSES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+export const PITCH_CLASSES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const PITCH_CLASSES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+const FLAT_KEY_SET = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm']);
+
+export function isFlatKeyName(keyName: string): boolean {
+  return FLAT_KEY_SET.has(keyName) || keyName.includes('b');
+}
 
 export interface ChordTemplate {
   quality: string;
   symbolSuffix: string;
   intervals: number[];
   weights: number[];
+  prior: number; // Musical naturalness prior to prevent exotic sus4/dim false positives
 }
 
 export const CHORD_TEMPLATES: ChordTemplate[] = [
-  { quality: 'Major', symbolSuffix: '', intervals: [0, 4, 7], weights: [1.0, 0.8, 0.8] },
-  { quality: 'Minor', symbolSuffix: 'm', intervals: [0, 3, 7], weights: [1.0, 0.8, 0.8] },
-  { quality: 'Dominant 7', symbolSuffix: '7', intervals: [0, 4, 7, 10], weights: [1.0, 0.7, 0.7, 0.7] },
-  { quality: 'Major 7', symbolSuffix: 'maj7', intervals: [0, 4, 7, 11], weights: [1.0, 0.7, 0.7, 0.7] },
-  { quality: 'Minor 7', symbolSuffix: 'm7', intervals: [0, 3, 7, 10], weights: [1.0, 0.7, 0.7, 0.7] },
-  { quality: 'Diminished', symbolSuffix: 'dim', intervals: [0, 3, 6], weights: [1.0, 0.7, 0.7] },
-  { quality: 'Half-Diminished', symbolSuffix: 'm7b5', intervals: [0, 3, 6, 10], weights: [1.0, 0.7, 0.7, 0.7] },
-  { quality: 'Suspended 4', symbolSuffix: 'sus4', intervals: [0, 5, 7], weights: [1.0, 0.8, 0.8] },
+  { quality: 'Major', symbolSuffix: '', intervals: [0, 4, 7], weights: [1.0, 0.85, 0.85], prior: 1.0 },
+  { quality: 'Minor', symbolSuffix: 'm', intervals: [0, 3, 7], weights: [1.0, 0.85, 0.85], prior: 1.0 },
+  { quality: 'Minor 7', symbolSuffix: 'm7', intervals: [0, 3, 7, 10], weights: [1.0, 0.8, 0.72, 0.75], prior: 0.96 },
+  { quality: 'Major 7', symbolSuffix: 'maj7', intervals: [0, 4, 7, 11], weights: [1.0, 0.8, 0.72, 0.75], prior: 0.96 },
+  { quality: 'Dominant 7', symbolSuffix: '7', intervals: [0, 4, 7, 10], weights: [1.0, 0.8, 0.72, 0.75], prior: 0.95 },
+  { quality: 'Half-Diminished', symbolSuffix: 'm7b5', intervals: [0, 3, 6, 10], weights: [1.0, 0.75, 0.75, 0.7], prior: 0.85 },
+  { quality: 'Diminished', symbolSuffix: 'dim', intervals: [0, 3, 6], weights: [1.0, 0.75, 0.75], prior: 0.84 },
+  { quality: 'Suspended 4', symbolSuffix: 'sus4', intervals: [0, 5, 7], weights: [1.0, 0.8, 0.8], prior: 0.82 },
 ];
 
 export const KRUMHANSL_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 export const KRUMHANSL_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
-export function midiToNoteName(midi: number): string {
-  const pc = PITCH_CLASSES[((midi % 12) + 12) % 12];
+export function midiToNoteName(midi: number, preferFlat?: boolean): string {
+  const pcIdx = ((midi % 12) + 12) % 12;
+  const pc =
+    preferFlat === true
+      ? PITCH_CLASSES_FLAT[pcIdx]
+      : preferFlat === false
+      ? PITCH_CLASSES_SHARP[pcIdx]
+      : PITCH_CLASSES[pcIdx];
   const octave = Math.floor(midi / 12) - 1;
   return `${pc}${octave}`;
 }
@@ -132,24 +145,158 @@ export function buildChordVector(rootIndex: number, template: ChordTemplate): nu
   return vec;
 }
 
-export function matchChromaToChord(chroma: number[]): { symbol: string; confidence: number } {
-  let bestScore = -1;
-  let bestSymbol = 'C';
+export interface ScoredChordCandidate {
+  symbol: string;
+  rootIndex: number;
+  score: number;
+  confidence: number;
+}
+
+/**
+ * Scores all chord templates against a 12-bin chromagram using:
+ * 1. Cosine similarity
+ * 2. Out-of-chord energy penalty (prevents sus4 from beating Major/Minor when 3rd is present)
+ * 3. Musical prior weighting & sus4 3rd-presence acoustic guard
+ */
+export function scoreAllChordsForChroma(
+  chroma: number[],
+  preferFlat?: boolean
+): ScoredChordCandidate[] {
+  const sum = chroma.reduce((a, b) => a + b, 0);
+  const normChroma = sum > 0 ? chroma.map((v) => v / sum) : chroma;
+  const pitchNames =
+    preferFlat === true
+      ? PITCH_CLASSES_FLAT
+      : preferFlat === false
+      ? PITCH_CLASSES_SHARP
+      : PITCH_CLASSES;
+
+  const candidates: ScoredChordCandidate[] = [];
 
   for (let r = 0; r < 12; r++) {
-    const rootName = PITCH_CLASSES[r];
+    const rootName = pitchNames[r];
+    const majorThirdEnergy = normChroma[(r + 4) % 12];
+    const minorThirdEnergy = normChroma[(r + 3) % 12];
+
     for (const template of CHORD_TEMPLATES) {
       const templateVec = buildChordVector(r, template);
-      const score = cosineSimilarity(chroma, templateVec);
-      if (score > bestScore) {
-        bestScore = score;
-        bestSymbol = `${rootName}${template.symbolSuffix}`;
+      const sim = cosineSimilarity(normChroma, templateVec);
+
+      const chordBins = new Set(template.intervals.map((iv) => (r + iv) % 12));
+      let nonChordEnergy = 0;
+      for (let i = 0; i < 12; i++) {
+        if (!chordBins.has(i)) nonChordEnergy += normChroma[i];
+      }
+
+      // Acoustic Guard: A true sus4 omits the 3rd. If Major or Minor 3rd is audible, strongly penalize sus4!
+      let susPenalty = 0;
+      if (template.symbolSuffix === 'sus4' && (majorThirdEnergy > 0.08 || minorThirdEnergy > 0.08)) {
+        susPenalty = 0.22;
+      }
+
+      // Bonus if chord root is actually strong in the chromagram
+      const rootBoost = normChroma[r] * 0.08;
+      const rawScore = sim * template.prior - 0.28 * nonChordEnergy - susPenalty + rootBoost;
+      const confidence = Math.min(99, Math.max(60, Math.round(sim * 100)));
+
+      candidates.push({
+        symbol: `${rootName}${template.symbolSuffix}`,
+        rootIndex: r,
+        score: rawScore,
+        confidence,
+      });
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates;
+}
+
+export function matchChromaToChord(
+  chroma: number[],
+  preferFlat?: boolean
+): { symbol: string; confidence: number } {
+  const ranked = scoreAllChordsForChroma(chroma, preferFlat);
+  const best = ranked[0];
+  if (!best) return { symbol: 'C', confidence: 70 };
+  return { symbol: best.symbol, confidence: best.confidence };
+}
+
+/**
+ * Viterbi Hidden Markov Model (HMM) Temporal Smoother:
+ * Eliminates 1-frame snare/hi-hat/passing-note chord flickers across a progression while keeping real chord changes crisp.
+ */
+export function smoothChordSequenceViterbi(
+  frameTopCandidates: ScoredChordCandidate[][],
+  detectedKey: string
+): ScoredChordCandidate[] {
+  const T = frameTopCandidates.length;
+  if (T === 0) return [];
+  if (T === 1) return [frameTopCandidates[0][0]];
+
+  // Build diatonic chord set for gentle harmonic cohesion bonus
+  const cleanKey = detectedKey.replace('m', '');
+  const isMinor = detectedKey.endsWith('m');
+  const diatonicRoots = new Set<string>(
+    isMinor ? Key.minorKey(cleanKey).natural.scale : Key.majorKey(cleanKey).scale
+  );
+
+  const SELF_TRANSITION_BONUS = 0.14;
+  const DIATONIC_BONUS = 0.05;
+
+  const dp: number[][] = [];
+  const backptr: number[][] = [];
+
+  for (let t = 0; t < T; t++) {
+    const cands = frameTopCandidates[t];
+    dp[t] = new Array(cands.length).fill(-Infinity);
+    backptr[t] = new Array(cands.length).fill(0);
+
+    for (let j = 0; j < cands.length; j++) {
+      const cand = cands[j];
+      const baseRoot = cand.symbol.replace(/[^A-G#b]/g, '');
+      const keyBonus = diatonicRoots.has(baseRoot) ? DIATONIC_BONUS : 0;
+      const emission = cand.score + keyBonus;
+
+      if (t === 0) {
+        dp[t][j] = emission;
+      } else {
+        const prevCands = frameTopCandidates[t - 1];
+        let bestPrevScore = -Infinity;
+        let bestPrevIdx = 0;
+
+        for (let i = 0; i < prevCands.length; i++) {
+          const sameChord = prevCands[i].symbol === cand.symbol ? SELF_TRANSITION_BONUS : 0;
+          const total = dp[t - 1][i] + sameChord + emission;
+          if (total > bestPrevScore) {
+            bestPrevScore = total;
+            bestPrevIdx = i;
+          }
+        }
+        dp[t][j] = bestPrevScore;
+        backptr[t][j] = bestPrevIdx;
       }
     }
   }
 
-  const confidence = Math.min(99, Math.max(65, Math.round(bestScore * 100)));
-  return { symbol: bestSymbol, confidence };
+  // Backtrack optimal chord path
+  const path: ScoredChordCandidate[] = new Array(T);
+  let bestLastIdx = 0;
+  let bestLastVal = -Infinity;
+  for (let j = 0; j < dp[T - 1].length; j++) {
+    if (dp[T - 1][j] > bestLastVal) {
+      bestLastVal = dp[T - 1][j];
+      bestLastIdx = j;
+    }
+  }
+
+  let currIdx = bestLastIdx;
+  for (let t = T - 1; t >= 0; t--) {
+    path[t] = frameTopCandidates[t][currIdx];
+    currIdx = backptr[t][currIdx];
+  }
+
+  return path;
 }
 
 export function detectKeyFromChromaSum(chromaSum: number[]): string {
@@ -195,7 +342,7 @@ export function calculateRomanDegree(chordSymbol: string, keyRoot: string): stri
     2: isMinorChord ? 'ii' : 'II',
     3: 'bIII',
     4: isMinorChord ? 'iii' : 'III',
-    5: 'IV',
+    5: isMinorChord ? 'iv' : 'IV',
     6: '#IV',
     7: 'V',
     8: 'bVI',
@@ -210,7 +357,7 @@ export function calculateRomanDegree(chordSymbol: string, keyRoot: string): stri
     2: 'ii°',
     3: 'bIII',
     4: isMinorChord ? 'iv' : 'IV',
-    5: 'v',
+    5: isMinorChord ? 'v' : 'V',
     6: 'bVI',
     7: 'bVII',
     8: '#VI',
@@ -228,27 +375,30 @@ export function generateAccompanimentOptions(
   keyRoot: string
 ): AccompanimentOption[] {
   const cleanKey = keyRoot.replace('m', '');
-  // Cap core progression formula preview to up to 16 distinct chords so Studio input stays crisp
   const chords = (rawChords.length > 0 ? rawChords : ['C', 'Am', 'F', 'G']).slice(0, 16);
 
   const balladChords = chords.map((c, i) => {
-    const base = c.split('/')[0];
+    const parts = c.split('/');
+    const base = parts[0];
+    const slash = parts[1] ? `/${parts[1]}` : '';
     const root = Chord.get(base).tonic || base.replace(/[^A-G#b]/g, '') || cleanKey;
     const isMinor = base.includes('m') && !base.includes('maj');
-    if (i === 0 && !isMinor) return `${root}add9`;
-    if (isMinor) return `${root}m7`;
-    if (i === chords.length - 1) return `${root}sus4`;
-    if (i === 1 && !isMinor) return `${root}/${Note.transpose(root, '3M')}`;
-    return `${root}add9`;
+    if (i === 0 && !isMinor) return `${root}add9${slash}`;
+    if (isMinor) return `${root}m7${slash}`;
+    if (i === chords.length - 1) return `${root}sus4${slash}`;
+    if (i === 1 && !isMinor && !slash) return `${root}/${Note.transpose(root, '3M')}`;
+    return `${root}add9${slash}`;
   });
 
   const rnbChords = chords.map((c, i) => {
-    const base = c.split('/')[0];
+    const parts = c.split('/');
+    const base = parts[0];
+    const slash = parts[1] ? `/${parts[1]}` : '';
     const root = Chord.get(base).tonic || base.replace(/[^A-G#b]/g, '') || cleanKey;
     const isMinor = base.includes('m') && !base.includes('maj');
-    if (isMinor) return i % 2 === 0 ? `${root}m9` : `${root}m11`;
-    if (i === chords.length - 1) return `${root}13`;
-    return `${root}maj9`;
+    if (isMinor) return `${root}${i % 2 === 0 ? 'm9' : 'm11'}${slash}`;
+    if (i === chords.length - 1) return `${root}13${slash}`;
+    return `${root}maj9${slash}`;
   });
 
   const jazzChords = chords.map((c, i) => {
@@ -296,24 +446,46 @@ export function generateAccompanimentOptions(
   ];
 }
 
-function computeMidiEnergy(
+/**
+ * Applies a Hann window to a PCM slice once, eliminating -13dB rectangular spectral leakage down to -31.5dB.
+ */
+function buildHannWindowedSlice(
   channelData: Float32Array,
-  sampleRate: number,
   startSample: number,
-  endSample: number,
+  endSample: number
+): Float32Array {
+  const N = Math.max(0, endSample - startSample);
+  const out = new Float32Array(N);
+  if (N <= 1) return out;
+  const twoPiOverNm1 = (2 * Math.PI) / (N - 1);
+  for (let i = 0; i < N; i++) {
+    const w = 0.5 * (1 - Math.cos(twoPiOverNm1 * i));
+    out[i] = channelData[startSample + i] * w;
+  }
+  return out;
+}
+
+/**
+ * Computes Goertzel magnitude for a specific MIDI pitch on an already Hann-windowed buffer
+ */
+function computeGoertzelOnWindowed(
+  windowed: Float32Array,
+  sampleRate: number,
   midi: number
 ): number {
-  const N = endSample - startSample;
+  const N = windowed.length;
   if (N <= 0) return 0;
   const freq = 440 * Math.pow(2, (midi - 69) / 12);
-  const k = Math.round((N * freq) / sampleRate);
-  const omega = (2 * Math.PI * k) / N;
+  if (freq >= sampleRate * 0.48) return 0;
+
+  // Use exact non-integer omega = 2 * pi * freq / sampleRate for sharp pitch resolution on low bass notes
+  const omega = (2 * Math.PI * freq) / sampleRate;
   const coeff = 2 * Math.cos(omega);
 
   let s_prev = 0;
   let s_prev2 = 0;
-  for (let i = startSample; i < endSample; i++) {
-    const s = channelData[i] + coeff * s_prev - s_prev2;
+  for (let i = 0; i < N; i++) {
+    const s = windowed[i] + coeff * s_prev - s_prev2;
     s_prev2 = s_prev;
     s_prev = s;
   }
@@ -321,6 +493,58 @@ function computeMidiEnergy(
   return Math.max(0, Math.sqrt(Math.max(0, power))) / N;
 }
 
+/**
+ * Acoustic DSP v2.0: Computes Hann-windowed MIDI spectrum (36..84) AND performs
+ * Iterative Harmonic Overtone Subtraction (2f=+12, 3f=+19, 4f=+24) so deep bass notes
+ * no longer create fake octave/5th ghost notes in the Right Hand or false sus4 chords!
+ */
+export function computeHarmonicCleanedSpectrum(
+  channelData: Float32Array,
+  sampleRate: number,
+  startSample: number,
+  endSample: number,
+  minMidi = 36,
+  maxMidi = 84
+): { raw: Map<number, number>; cleaned: Map<number, number> } {
+  const raw = new Map<number, number>();
+  const cleaned = new Map<number, number>();
+  const windowed = buildHannWindowedSlice(channelData, startSample, endSample);
+  if (windowed.length <= 16) return { raw, cleaned };
+
+  for (let m = minMidi; m <= maxMidi; m++) {
+    const mag = computeGoertzelOnWindowed(windowed, sampleRate, m);
+    raw.set(m, mag);
+    cleaned.set(m, mag);
+  }
+
+  // Iterative bottom-up harmonic subtraction: strip 2nd, 3rd, and 4th overtones of strong fundamentals
+  for (let m = minMidi; m <= maxMidi - 12; m++) {
+    const fundamentalEnergy = cleaned.get(m) || 0;
+    if (fundamentalEnergy <= 1e-6) continue;
+
+    // 2nd harmonic (+12 semitones / octave)
+    const h2 = m + 12;
+    if (h2 <= maxMidi) {
+      cleaned.set(h2, Math.max(0, (cleaned.get(h2) || 0) - fundamentalEnergy * 0.45));
+    }
+    // 3rd harmonic (+19 semitones / octave + perfect 5th)
+    const h3 = m + 19;
+    if (h3 <= maxMidi) {
+      cleaned.set(h3, Math.max(0, (cleaned.get(h3) || 0) - fundamentalEnergy * 0.28));
+    }
+    // 4th harmonic (+24 semitones / 2 octaves)
+    const h4 = m + 24;
+    if (h4 <= maxMidi) {
+      cleaned.set(h4, Math.max(0, (cleaned.get(h4) || 0) - fundamentalEnergy * 0.15));
+    }
+  }
+
+  return { raw, cleaned };
+}
+
+/**
+ * Extracts 12-bin Harmonic-Cleaned Chromagram using Hann Window + Overtone Subtraction
+ */
 export function extractChromagramFromPcm(
   channelData: Float32Array,
   sampleRate: number,
@@ -329,12 +553,23 @@ export function extractChromagramFromPcm(
 ): number[] {
   const chroma = new Array(12).fill(0);
   const endSample = Math.min(channelData.length, startSample + windowLength);
-  if (endSample - startSample <= 0) return chroma;
+  if (endSample - startSample <= 16) return chroma;
 
-  for (let midi = 36; midi <= 71; midi++) {
-    const pitchClass = midi % 12;
-    chroma[pitchClass] += computeMidiEnergy(channelData, sampleRate, startSample, endSample, midi);
-  }
+  const { cleaned } = computeHarmonicCleanedSpectrum(
+    channelData,
+    sampleRate,
+    startSample,
+    endSample,
+    36,
+    79
+  );
+
+  cleaned.forEach((energy, midi) => {
+    const pitchClass = ((midi % 12) + 12) % 12;
+    // Slight weighting favoring mid-harmonic core (C3–G4) where chord thirds & sevenths live
+    const registerWeight = midi >= 48 && midi <= 68 ? 1.15 : 0.9;
+    chroma[pitchClass] += energy * registerWeight;
+  });
 
   const sum = chroma.reduce((a, b) => a + b, 0);
   if (sum > 0) {
@@ -347,10 +582,91 @@ export function extractChromagramFromPcm(
 }
 
 /**
- * Multi-band 3-Layer Note Extractor ("Ca sĩ / người đệm đã đánh nốt gì, nốt gì"):
- * 1. Left Hand Bass (MIDI 36..51 / C2..Eb3)
- * 2. Right Hand Voicing & Sub-frame Arpeggio Roll (MIDI 52..74 / E3..D5)
- * 3. Vocal Melody Pitch Contour (MIDI 62..79 / D4..G5)
+ * Real Onset-Envelope Autocorrelation BPM Detector (65–160 BPM):
+ * Replaces the broken static 70 BPM placeholder with genuine rhythmic transient pulse tracking.
+ */
+export function detectBpmFromPcm(
+  channelData: Float32Array,
+  sampleRate: number,
+  maxAnalyzeSec = 60
+): number {
+  const hopSec = 0.02; // 20ms hop (50 Hz onset envelope)
+  const hopSamples = Math.max(64, Math.floor(hopSec * sampleRate));
+  const maxSamples = Math.min(channelData.length, Math.floor(maxAnalyzeSec * sampleRate));
+  const numFrames = Math.floor(maxSamples / hopSamples);
+
+  if (numFrames < 60) return 85; // Too short (< 1.2s) for rhythmic autocorrelation
+
+  // 1. Compute frame RMS energy envelope
+  const rms = new Float32Array(numFrames);
+  for (let f = 0; f < numFrames; f++) {
+    let sumSq = 0;
+    const base = f * hopSamples;
+    for (let i = 0; i < hopSamples; i++) {
+      const s = channelData[base + i];
+      sumSq += s * s;
+    }
+    rms[f] = Math.sqrt(sumSq / hopSamples);
+  }
+
+  // 2. Half-wave rectified onset strength flux (captures drum/piano strikes)
+  const onset = new Float32Array(numFrames);
+  let onsetEnergy = 0;
+  for (let f = 1; f < numFrames; f++) {
+    const diff = Math.max(0, rms[f] - rms[f - 1]);
+    onset[f] = diff;
+    onsetEnergy += diff;
+  }
+
+  if (onsetEnergy <= 1e-5) return 85;
+
+  // 3. Autocorrelation across lags for BPM 65..160 (lag 19..46 at 50Hz)
+  const minLag = Math.max(10, Math.floor(60 / 160 / hopSec)); // ~18
+  const maxLag = Math.min(Math.floor(numFrames / 2), Math.ceil(60 / 65 / hopSec)); // ~47
+
+  let bestLag = 35;
+  let bestCorr = -Infinity;
+  const corrs = new Map<number, number>();
+
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let corr = 0;
+    const limit = numFrames - lag;
+    for (let i = 0; i < limit; i++) {
+      corr += onset[i] * onset[i + lag];
+    }
+    corr /= limit;
+    // Gentle Gaussian prior favoring musical sweet spot around 95–115 BPM to resolve half/double-time ambiguity
+    const candBpm = 60 / (lag * hopSec);
+    const sweetSpotPrior = 1 + 0.12 * Math.exp(-Math.pow((candBpm - 102) / 36, 2));
+    const weightedCorr = corr * sweetSpotPrior;
+    corrs.set(lag, weightedCorr);
+
+    if (weightedCorr > bestCorr) {
+      bestCorr = weightedCorr;
+      bestLag = lag;
+    }
+  }
+
+  if (bestCorr <= 1e-9) return 85;
+
+  // Parabolic interpolation around peak lag for sub-BPM precision
+  const yPrev = corrs.get(bestLag - 1) ?? bestCorr;
+  const yCurr = bestCorr;
+  const yNext = corrs.get(bestLag + 1) ?? bestCorr;
+  const denom = yPrev - 2 * yCurr + yNext;
+  const delta = Math.abs(denom) > 1e-12 ? 0.5 * ((yPrev - yNext) / denom) : 0;
+  const refinedLag = bestLag + Math.max(-0.5, Math.min(0.5, delta));
+
+  const bpm = Math.round(60 / (refinedLag * hopSec));
+  return Math.min(160, Math.max(65, bpm));
+}
+
+/**
+ * Multi-band 3-Layer Polyphonic Note Extractor v2.0:
+ * 1. Left Hand Bass (MIDI 36..51) using Hann-windowed fundamental detection
+ * 2. Right Hand Polyphonic Voicing & Arpeggio Roll (MIDI 52..76) using Overtone-Subtracted Peak Picking
+ *    (captures up to 2 simultaneous notes per sub-frame AND rejects Bass 2f/3f ghosts!)
+ * 3. Vocal Melody Pitch Contour (MIDI 57..81) using Harmonic Summation + Voiced Crest Gate
  */
 export function extractThreeLayerNotesFromPcm(
   channelData: Float32Array,
@@ -358,7 +674,8 @@ export function extractThreeLayerNotesFromPcm(
   startSample: number,
   windowLength: number,
   windowStartTime = 0,
-  fallbackChordSymbol = 'C'
+  fallbackChordSymbol = 'C',
+  preferFlat?: boolean
 ): {
   bassNote: string;
   leftHandNotes: string[];
@@ -375,11 +692,20 @@ export function extractThreeLayerNotesFromPcm(
     return buildDeterministicNotesForChord(fallbackChordSymbol, windowStartTime);
   }
 
+  // Full-window cleaned spectrum for solid Bass fundamental detection
+  const fullSpec = computeHarmonicCleanedSpectrum(
+    channelData,
+    sampleRate,
+    startSample,
+    endSample,
+    36,
+    79
+  );
+
   let bestBassMidi = 36;
   let maxBassEnergy = -1;
-
   for (let midi = 36; midi <= 51; midi++) {
-    const energy = computeMidiEnergy(channelData, sampleRate, startSample, endSample, midi);
+    const energy = fullSpec.cleaned.get(midi) || 0;
     if (energy > maxBassEnergy) {
       maxBassEnergy = energy;
       bestBassMidi = midi;
@@ -390,10 +716,13 @@ export function extractThreeLayerNotesFromPcm(
     return buildDeterministicNotesForChord(fallbackChordSymbol, windowStartTime);
   }
 
-  const bassNote = midiToNoteName(bestBassMidi);
+  const bassNote = midiToNoteName(bestBassMidi, preferFlat);
   const fifthMidi = bestBassMidi + 7 <= 55 ? bestBassMidi + 7 : bestBassMidi;
-  const leftHandNotes = Array.from(new Set([bassNote, midiToNoteName(fifthMidi)]));
+  const leftHandNotes = Array.from(
+    new Set([bassNote, midiToNoteName(fifthMidi, preferFlat)])
+  );
 
+  // Scan 6 sub-frames to capture both simultaneous Right-Hand block chords AND sequential Arpeggio rolls
   const numSlices = 6;
   const sliceLen = Math.max(64, Math.floor(totalSamples / numSlices));
   const arpeggioSequence: string[] = [bassNote];
@@ -419,44 +748,78 @@ export function extractThreeLayerNotesFromPcm(
     const sliceTime = windowStartTime + (s * sliceLen) / sampleRate;
     const sliceDur = sliceLen / sampleRate;
 
-    let bestMidMidi = 60;
-    let bestMidEnergy = -1;
-    for (let midi = 52; midi <= 74; midi++) {
-      const e = computeMidiEnergy(channelData, sampleRate, sStart, sEnd, midi);
-      if (e > bestMidEnergy) {
-        bestMidEnergy = e;
-        bestMidMidi = midi;
+    const sliceSpec = computeHarmonicCleanedSpectrum(
+      channelData,
+      sampleRate,
+      sStart,
+      sEnd,
+      36,
+      84
+    );
+
+    // Collect top 2 cleaned polyphonic peaks in Right-Hand register (MIDI 52..76), skipping pure Bass 2nd harmonic
+    const midCandidates: Array<{ midi: number; energy: number }> = [];
+    for (let midi = 52; midi <= 76; midi++) {
+      let e = sliceSpec.cleaned.get(midi) || 0;
+      // Extra damping on the exact +12/+19 overtone slots of the sustained bar Bass note
+      if (midi === bestBassMidi + 12) e *= 0.65;
+      if (midi === bestBassMidi + 19) e *= 0.75;
+      if (e > maxBassEnergy * 0.1) {
+        midCandidates.push({ midi, energy: e });
+      }
+    }
+    midCandidates.sort((a, b) => b.energy - a.energy);
+
+    // Pick local spectral peaks (avoid adjacent semitone smear)
+    const pickedMid: Array<{ midi: number; energy: number }> = [];
+    for (const c of midCandidates) {
+      if (pickedMid.length >= 2) break;
+      if (pickedMid.every((p) => Math.abs(p.midi - c.midi) >= 2)) {
+        pickedMid.push(c);
       }
     }
 
-    if (bestMidEnergy > maxBassEnergy * 0.08) {
-      const noteName = midiToNoteName(bestMidMidi);
-      voicingMidiCounts.set(bestMidMidi, (voicingMidiCounts.get(bestMidMidi) || 0) + bestMidEnergy);
+    for (const peak of pickedMid) {
+      const noteName = midiToNoteName(peak.midi, preferFlat);
+      voicingMidiCounts.set(peak.midi, (voicingMidiCounts.get(peak.midi) || 0) + peak.energy);
       if (arpeggioSequence[arpeggioSequence.length - 1] !== noteName) {
         arpeggioSequence.push(noteName);
       }
       noteEvents.push({
         note: noteName,
-        midi: bestMidMidi,
+        midi: peak.midi,
         timeOffset: Number(sliceTime.toFixed(2)),
         duration: Number(sliceDur.toFixed(2)),
         layer: 'voicing',
-        velocity: Math.min(96, Math.max(55, Math.round((bestMidEnergy / (maxBassEnergy || 1)) * 85))),
+        velocity: Math.min(96, Math.max(55, Math.round((peak.energy / (maxBassEnergy || 1)) * 85))),
       });
     }
 
+    // Harmonic Summation Vocal Melody F0 Detector (MIDI 57..81) with Voiced Peakedness Gate
     if (s % 2 === 0) {
       let bestVocalMidi = 67;
-      let bestVocalEnergy = -1;
-      for (let midi = 62; midi <= 79; midi++) {
-        const e = computeMidiEnergy(channelData, sampleRate, sStart, sEnd, midi);
-        if (e > bestVocalEnergy) {
-          bestVocalEnergy = e;
+      let bestVocalHarmonicScore = -1;
+      let sumScores = 0;
+      let countBins = 0;
+
+      for (let midi = 57; midi <= 79; midi++) {
+        const f1 = sliceSpec.raw.get(midi) || 0;
+        const f2 = sliceSpec.raw.get(midi + 12) || 0;
+        const score = f1 + 0.45 * f2;
+        sumScores += score;
+        countBins += 1;
+        if (score > bestVocalHarmonicScore) {
+          bestVocalHarmonicScore = score;
           bestVocalMidi = midi;
         }
       }
-      if (bestVocalEnergy > maxBassEnergy * 0.1) {
-        const vNote = midiToNoteName(bestVocalMidi);
+
+      const avgScore = countBins > 0 ? sumScores / countBins : 0;
+      const crestRatio = avgScore > 0 ? bestVocalHarmonicScore / avgScore : 0;
+
+      // Only record vocal note if crest factor indicates genuine pitched voice (not drum/breath noise)
+      if (bestVocalHarmonicScore > maxBassEnergy * 0.14 && crestRatio >= 2.2) {
+        const vNote = midiToNoteName(bestVocalMidi, preferFlat);
         if (vocalMelodyNotes[vocalMelodyNotes.length - 1] !== vNote) {
           vocalMelodyNotes.push(vNote);
         }
@@ -480,26 +843,34 @@ export function extractThreeLayerNotesFromPcm(
 
   const rightHandNotes =
     sortedRightMidis.length >= 2
-      ? sortedRightMidis.map(midiToNoteName)
+      ? sortedRightMidis.map((m) => midiToNoteName(m, preferFlat))
       : buildDeterministicNotesForChord(fallbackChordSymbol, windowStartTime).rightHandNotes;
 
   if (vocalMelodyNotes.length === 0) {
     vocalMelodyNotes.push(rightHandNotes[rightHandNotes.length - 1] || 'E4');
   }
 
-  const chordTonic = Chord.get(fallbackChordSymbol).tonic || fallbackChordSymbol.replace(/[^A-G#b]/g, '') || 'C';
+  // Slash Chord inversion detection (e.g. C Major chord with E2 bass -> C/E)
+  const baseChordSym = fallbackChordSymbol.split('/')[0];
+  const parsedChord = Chord.get(baseChordSym);
+  const chordTonic = parsedChord.tonic || baseChordSym.replace(/[^A-G#b]/g, '') || 'C';
   const bassPc = bassNote.replace(/[0-9-]/g, '');
-  const chordPitchClasses = Chord.get(fallbackChordSymbol).notes;
+  const bassMidiPc = ((bestBassMidi % 12) + 12) % 12;
+  const tonicMidiPc = ((Note.midi(`${chordTonic}4`) ?? 0) % 12 + 12) % 12;
+  const chordMidiPcs = new Set(
+    parsedChord.notes.map((n) => ((Note.midi(`${n}4`) ?? -1) % 12 + 12) % 12)
+  );
+
   let slashChordSymbol: string | undefined;
-  if (bassPc && bassPc !== chordTonic && chordPitchClasses.includes(bassPc)) {
-    slashChordSymbol = `${fallbackChordSymbol.split('/')[0]}/${bassPc}`;
+  if (bassPc && bassMidiPc !== tonicMidiPc && chordMidiPcs.has(bassMidiPc)) {
+    slashChordSymbol = `${baseChordSym}/${bassPc}`;
   }
 
   return {
     bassNote,
     leftHandNotes,
     rightHandNotes,
-    arpeggioSequence: arpeggioSequence.slice(0, 7),
+    arpeggioSequence: arpeggioSequence.slice(0, 8),
     vocalMelodyNotes: vocalMelodyNotes.slice(0, 4),
     noteEvents,
     slashChordSymbol,
@@ -559,9 +930,6 @@ export function buildDeterministicNotesForChord(
   };
 }
 
-/**
- * Encodes Float32 PCM samples into a RIFF WAV ArrayBuffer
- */
 export function encodePcmToWavBuffer(
   srcData: Float32Array,
   srcRate: number,
@@ -606,11 +974,6 @@ export function encodePcmToWavBuffer(
   return buffer;
 }
 
-/**
- * Encodes an AudioBuffer (up to 6 minutes / 360s full song!) into a compact WAV Base64 string
- * using adaptive sample rate (12kHz for <90s, 8kHz for 90s–360s) so Gemini 2.5 Flash Multimodal
- * can listen to the ENTIRE full-length performance within inline payload limits.
- */
 export function encodeAudioBufferToWavBase64(audioBuffer: AudioBuffer, maxSeconds = 360): string {
   const srcData = audioBuffer.getChannelData(0);
   const adaptiveRate = audioBuffer.duration > 90 ? 8000 : 12000;
@@ -662,7 +1025,7 @@ function buildDefaultLyricLinesFromSegments(segments: DetectedChordSegment[]): L
 }
 
 /**
- * Analyzes a single window of PCM samples into a DetectedChordSegment + 12-bin chroma
+ * Analyzes a single window of PCM samples into a DetectedChordSegment + 12-bin chroma + top candidates
  */
 export function analyzeSinglePcmWindow(
   channelData: Float32Array,
@@ -672,16 +1035,24 @@ export function analyzeSinglePcmWindow(
   startTimeSec: number,
   endTimeSec: number,
   runningKey = 'C'
-): { segment: DetectedChordSegment; chroma: number[] } {
+): {
+  segment: DetectedChordSegment;
+  chroma: number[];
+  topCandidates: ScoredChordCandidate[];
+} {
+  const preferFlat = isFlatKeyName(runningKey);
   const chroma = extractChromagramFromPcm(channelData, sampleRate, startSample, windowSamples);
-  const match = matchChromaToChord(chroma);
+  const topCandidates = scoreAllChordsForChroma(chroma, preferFlat).slice(0, 6);
+  const match = topCandidates[0] || { symbol: 'C', confidence: 70 };
+
   const layerNotes = extractThreeLayerNotesFromPcm(
     channelData,
     sampleRate,
     startSample,
     windowSamples,
     startTimeSec,
-    match.symbol
+    match.symbol,
+    preferFlat
   );
   const finalSymbol = layerNotes.slashChordSymbol || match.symbol;
 
@@ -699,11 +1070,15 @@ export function analyzeSinglePcmWindow(
     noteEvents: layerNotes.noteEvents,
   };
 
-  return { segment, chroma };
+  return { segment, chroma, topCandidates };
 }
 
 /**
- * Analyzes full-length AudioBuffer (whether 7 seconds or 15 minutes!) with non-blocking UI yielding
+ * Full-Length Acoustic DSP v2.0 Analyzer:
+ * 1. Measures true tempo via Onset Autocorrelation (detectBpmFromPcm)
+ * 2. Extracts Hann-windowed, Harmonic-Cleaned Chromagram + 3-Layer Polyphonic Notes per window
+ * 3. Runs Krumhansl Key Determination + Viterbi HMM Temporal Chord Smoothing
+ * 4. Re-spells chords & notes enharmonically in the detected key
  */
 export async function analyzeAudioBuffer(
   audioBuffer: AudioBuffer,
@@ -713,18 +1088,28 @@ export async function analyzeAudioBuffer(
   const duration = audioBuffer.duration;
   const channelData = audioBuffer.getChannelData(0);
 
-  // Use crisp ~2.0s measure windows for full songs (or duration/4 for very short <7s clips)
+  // 1. Real Tempo Detection via Onset Envelope Autocorrelation
+  const detectedBpm = detectBpmFromPcm(channelData, sampleRate);
+
+  // Measure window: crisp 2.0s for full songs (or duration/4 for very short <8s clips)
   const windowSec = duration < 8 ? Math.max(1.2, duration / 4) : 2.0;
   const windowSamples = Math.max(512, Math.floor(windowSec * sampleRate));
   const totalWindows = Math.max(1, Math.ceil(channelData.length / windowSamples));
 
-  const segments: DetectedChordSegment[] = [];
+  const rawWindows: Array<{
+    startSample: number;
+    actualLen: number;
+    startTime: number;
+    endTime: number;
+    chroma: number[];
+    segment: DetectedChordSegment;
+  }> = [];
   const fullChromaSum = new Array(12).fill(0);
 
   for (let w = 0; w < totalWindows; w++) {
     const startSample = w * windowSamples;
     const actualLen = Math.min(windowSamples, channelData.length - startSample);
-    if (actualLen < sampleRate * 0.35 && segments.length > 0) break;
+    if (actualLen < sampleRate * 0.35 && rawWindows.length > 0) break;
 
     const startTime = startSample / sampleRate;
     const endTime = Math.min(duration, (startSample + actualLen) / sampleRate);
@@ -743,25 +1128,51 @@ export async function analyzeAudioBuffer(
       fullChromaSum[i] += chroma[i];
     }
 
-    segments.push(segment);
+    rawWindows.push({ startSample, actualLen, startTime, endTime, chroma, segment });
 
     if (onProgress) {
-      onProgress(Math.min(95, Math.round(((w + 1) / totalWindows) * 92)));
+      onProgress(Math.min(88, Math.round(((w + 1) / totalWindows) * 85)));
     }
 
-    // Yield to browser UI every 12 windows so 5–15 minute videos never freeze the main thread
+    // Yield to browser UI every 12 windows so 5–15 minute videos stay silky smooth
     if (w > 0 && w % 12 === 0) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
   }
 
+  // 2. Global Key Determination & Key-Aware Viterbi HMM Chord Smoothing
   const detectedKey = detectKeyFromChromaSum(fullChromaSum);
+  const preferFlat = isFlatKeyName(detectedKey);
 
-  segments.forEach((seg) => {
+  const frameTopCandidates = rawWindows.map((rw) =>
+    scoreAllChordsForChroma(rw.chroma, preferFlat).slice(0, 6)
+  );
+  const smoothedPath = smoothChordSequenceViterbi(frameTopCandidates, detectedKey);
+
+  const segments: DetectedChordSegment[] = rawWindows.map((rw, idx) => {
+    const chosen = smoothedPath[idx];
+    const seg = { ...rw.segment };
+    if (chosen) {
+      // Preserve valid slash inversion if Bass note belongs to the smoothed chord
+      const baseSym = chosen.symbol;
+      const parsed = Chord.get(baseSym);
+      const tonic = parsed.tonic || baseSym.replace(/[^A-G#b]/g, '') || 'C';
+      const bassPc = seg.bassNote.replace(/[0-9-]/g, '');
+      const bassMidiPc = ((Note.midi(`${bassPc}4`) ?? -1) % 12 + 12) % 12;
+      const tonicMidiPc = ((Note.midi(`${tonic}4`) ?? -2) % 12 + 12) % 12;
+      const chordPcs = new Set(
+        parsed.notes.map((n) => ((Note.midi(`${n}4`) ?? -3) % 12 + 12) % 12)
+      );
+
+      seg.chordSymbol =
+        bassPc && bassMidiPc !== tonicMidiPc && chordPcs.has(bassMidiPc)
+          ? `${baseSym}/${bassPc}`
+          : baseSym;
+      seg.confidence = chosen.confidence;
+    }
     seg.romanDegree = calculateRomanDegree(seg.chordSymbol, detectedKey);
+    return seg;
   });
-
-  const estimatedBpm = Math.min(135, Math.max(70, Math.round(60 / (windowSec / 2))));
 
   const rawChords = segments.map((s) => s.chordSymbol);
   const distinctChords = rawChords.filter((c, i) => i === 0 || c !== rawChords[i - 1]);
@@ -789,7 +1200,7 @@ export async function analyzeAudioBuffer(
 
   return {
     detectedKey,
-    detectedBpm: estimatedBpm,
+    detectedBpm,
     confidence: avgConfidence,
     duration: Number(duration.toFixed(2)),
     segments,
@@ -800,9 +1211,6 @@ export async function analyzeAudioBuffer(
   };
 }
 
-/**
- * Concatenates expandable Float32Array chunks recorded over arbitrary minutes into a single Float32Array
- */
 export function mergePcmChunks(chunks: Float32Array[], totalSamples: number): Float32Array {
   const merged = new Float32Array(Math.max(1024, totalSamples));
   let offset = 0;
@@ -815,11 +1223,6 @@ export function mergePcmChunks(chunks: Float32Array[], totalSamples: number): Fl
   return merged;
 }
 
-/**
- * Starts an UNLIMITED continuous Live Audio Capture session (from Facebook/YouTube Tab OR Microphone).
- * Streams real-time chord & 3-layer note detections every 2.0 seconds while listening,
- * and finalizes the entire full-length recording when stopAndFinalize() is called!
- */
 export async function startContinuousStreamSession(
   mode: 'tab' | 'mic',
   callbacks: ContinuousCaptureCallbacks = {}
@@ -845,7 +1248,6 @@ export async function startContinuousStreamSession(
 
   const AudioCtx =
     window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  // 16kHz sample rate keeps memory tiny (~1.9MB/minute) while covering full piano & vocal spectrum up to 8000Hz!
   const audioCtx = new AudioCtx({ sampleRate: 16000 });
   const sampleRate = audioCtx.sampleRate;
   const audioOnlyStream = new MediaStream(audioTracks);
@@ -854,7 +1256,6 @@ export async function startContinuousStreamSession(
   const recordedChunks: Float32Array[] = [];
   let totalSamples = 0;
 
-  // Rolling 2-second live window accumulator for real-time chord & note radar
   const windowSec = 2.0;
   const windowTargetSamples = Math.floor(windowSec * sampleRate);
   let pendingWindowSamples = new Float32Array(windowTargetSamples);
@@ -873,7 +1274,6 @@ export async function startContinuousStreamSession(
     recordedChunks.push(copy);
     totalSamples += copy.length;
 
-    // Feed into real-time 2.0s live analyzer window
     let readIdx = 0;
     while (readIdx < copy.length) {
       const spaceLeft = windowTargetSamples - pendingWriteIdx;
@@ -918,7 +1318,6 @@ export async function startContinuousStreamSession(
     }
   };
 
-  // Connect processor via a silent GainNode (0 gain) so microphone/tab audio never causes speaker feedback echo!
   const silentGain = audioCtx.createGain();
   silentGain.gain.value = 0;
   source.connect(processor);
@@ -971,7 +1370,6 @@ export async function startContinuousStreamSession(
     return finalResult;
   };
 
-  // If user clicks browser's native "Stop sharing" button on the Facebook tab, auto-finalize!
   audioTracks[0].onended = () => {
     if (!isStopped) {
       stopAndFinalize()
@@ -991,9 +1389,6 @@ export async function startContinuousStreamSession(
   };
 }
 
-/**
- * Analyzes full-length audio or video file (.MP4, .MOV, .WEBM, .MP3, .WAV, .M4A) of any duration
- */
 export async function analyzeAudioFile(
   fileOrBuffer: File | ArrayBuffer,
   onProgress?: (pct: number) => void
@@ -1015,7 +1410,6 @@ export async function analyzeAudioFile(
   }
 
   try {
-    // Decode at 16000Hz so even 10-minute HD .MP4 videos decode fast with low RAM footprint
     const audioCtx = new AudioCtx({ sampleRate: 16000 });
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
     const result = await analyzeAudioBuffer(audioBuffer, onProgress);
@@ -1026,9 +1420,6 @@ export async function analyzeAudioFile(
   }
 }
 
-/**
- * Legacy helper preserved for backwards compatibility
- */
 export async function captureTabAudioAndAnalyze(
   durationSeconds = 15,
   onCountdown?: (remainingSec: number) => void,

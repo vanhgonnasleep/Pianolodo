@@ -13,14 +13,17 @@ export function isFlatKey(keyRoot: string): boolean {
 }
 
 export function transposeKeyRoot(keyRoot: string, semitones: number): string {
-  const rootMidi = Note.midi(`${keyRoot}4`);
+  const isMinor = keyRoot.endsWith('m');
+  const cleanRoot = isMinor ? keyRoot.slice(0, -1) : keyRoot;
+  const rootMidi = Note.midi(`${cleanRoot}4`);
   if (rootMidi === null) return keyRoot;
   const targetMidi = ((rootMidi + semitones) % 12 + 12) % 12;
-  
-  if (semitones < 0 || isFlatKey(keyRoot)) {
-    return PITCH_CLASS_NAMES_FLAT[targetMidi];
-  }
-  return PREFERRED_MAJOR_KEYS[targetMidi];
+
+  const baseName =
+    semitones < 0 || isFlatKey(keyRoot)
+      ? PITCH_CLASS_NAMES_FLAT[targetMidi]
+      : PREFERRED_MAJOR_KEYS[targetMidi];
+  return isMinor ? `${baseName}m` : baseName;
 }
 
 export function spellNoteInKey(
@@ -122,11 +125,16 @@ export function parseProgressionInput(
 
   if (isDegreeMode) {
     const keyRoot = preferredKeyRoot;
-    const majorInfo = Key.majorKey(keyRoot);
-    const scale = majorInfo.scale; // 7 diatonic notes
-    const triads = majorInfo.triads; // 7 diatonic triads
+    const isMinorKey = keyRoot.endsWith('m');
+    const cleanTonic = isMinorKey ? keyRoot.slice(0, -1) : keyRoot;
+    const scale = isMinorKey
+      ? [...Key.minorKey(cleanTonic).natural.scale]
+      : [...Key.majorKey(cleanTonic).scale];
+    const triads = isMinorKey
+      ? [...Key.minorKey(cleanTonic).natural.triads]
+      : [...Key.majorKey(cleanTonic).triads];
 
-    const romanMap: Record<number, string> = {
+    const romanMapMajor: Record<number, string> = {
       1: 'I',
       2: 'ii',
       3: 'iii',
@@ -135,16 +143,26 @@ export function parseProgressionInput(
       6: 'vi',
       7: 'vii°',
     };
+    const romanMapMinor: Record<number, string> = {
+      1: 'i',
+      2: 'ii°',
+      3: 'III',
+      4: 'iv',
+      5: 'v',
+      6: 'VI',
+      7: 'VII',
+    };
+    const romanMap = isMinorKey ? romanMapMinor : romanMapMajor;
 
     const items: ParsedChordItem[] = tokens.map((token) => {
       const match = token.match(degreeRegex);
       if (!match) {
         return {
           symbol: token,
-          root: keyRoot,
-          quality: 'Major',
+          root: cleanTonic,
+          quality: isMinorKey ? 'Minor' : 'Major',
           degreeNumber: 1,
-          romanDegree: 'I',
+          romanDegree: isMinorKey ? 'i' : 'I',
         };
       }
 
@@ -165,14 +183,17 @@ export function parseProgressionInput(
         degNum = romanLookup[numStr] || 1;
       }
 
-      const defaultTriad = triads[degNum - 1];
-      const root = scale[degNum - 1];
-      const roman = romanMap[degNum] || 'I';
+      const defaultTriad = triads[degNum - 1] || cleanTonic;
+      const root = scale[degNum - 1] || cleanTonic;
+      const roman = romanMap[degNum] || (isMinorKey ? 'i' : 'I');
+      const isMajorTriad = isMinorKey
+        ? degNum === 3 || degNum === 6 || degNum === 7
+        : degNum === 1 || degNum === 4 || degNum === 5;
 
       return {
         symbol: defaultTriad,
         root,
-        quality: degNum === 1 || degNum === 4 || degNum === 5 ? 'Major' : 'Minor',
+        quality: isMajorTriad ? 'Major' : 'Minor',
         degreeNumber: degNum,
         romanDegree: roman,
       };
@@ -180,9 +201,9 @@ export function parseProgressionInput(
 
     return {
       keyRoot,
-      keyMode: 'major',
+      keyMode: isMinorKey ? 'minor' : 'major',
       items,
-      scaleNotes: [...scale],
+      scaleNotes: scale,
     };
   }
 

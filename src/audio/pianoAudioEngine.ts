@@ -6,11 +6,15 @@ export type InstrumentToneType = 'grand-piano' | 'warm-rhodes';
 class PianoAudioEngine {
   private synth: Tone.PolySynth | null = null;
   private rhodesSynth: Tone.PolySynth | null = null;
+  private clickSynth: Tone.Synth | null = null;
   private analyser: Tone.Analyser | null = null;
   private currentInstrument: InstrumentToneType = 'grand-piano';
   private isInitialized = false;
   private activeSequenceId: number | null = null;
   private activeTimeoutIds: number[] = [];
+  private metronomeEnabled = false;
+  private standaloneMetronomeId: number | null = null;
+  private standaloneBeatCounter = 0;
 
   private async ensureAudioContext() {
     try {
@@ -79,6 +83,67 @@ class PianoAudioEngine {
       }
     } catch {
       this.rhodesSynth = null;
+    }
+
+    // Studio Woodblock Metronome Click Synthesizer
+    try {
+      this.clickSynth = new Tone.Synth({
+        oscillator: { type: 'sine' },
+        envelope: {
+          attack: 0.001,
+          decay: 0.045,
+          sustain: 0,
+          release: 0.02,
+        },
+        volume: -10,
+      }).toDestination();
+    } catch {
+      this.clickSynth = null;
+    }
+  }
+
+  public setMetronomeEnabled(enabled: boolean): void {
+    this.metronomeEnabled = enabled;
+    if (!enabled) {
+      this.stopStandaloneMetronome();
+    }
+  }
+
+  public isMetronomeEnabled(): boolean {
+    return this.metronomeEnabled;
+  }
+
+  public async playMetronomeTick(isDownbeat: boolean, atTime?: number): Promise<void> {
+    try {
+      await this.ensureAudioContext();
+      if (this.clickSynth) {
+        const pitch = isDownbeat ? 'C6' : 'G5';
+        this.clickSynth.triggerAttackRelease(pitch, '32n', atTime ?? Tone.now());
+      }
+    } catch {
+      // Safe fallback
+    }
+  }
+
+  public async startStandaloneMetronome(bpm: number): Promise<void> {
+    this.stopStandaloneMetronome();
+    this.metronomeEnabled = true;
+    await this.ensureAudioContext();
+    this.standaloneBeatCounter = 0;
+    const intervalMs = Math.max(250, Math.round((60 / bpm) * 1000));
+    this.playMetronomeTick(true);
+    this.standaloneBeatCounter = 1;
+    this.standaloneMetronomeId = window.setInterval(() => {
+      const isDownbeat = this.standaloneBeatCounter % 4 === 0;
+      this.playMetronomeTick(isDownbeat);
+      this.standaloneBeatCounter += 1;
+    }, intervalMs);
+  }
+
+  public stopStandaloneMetronome(): void {
+    if (this.standaloneMetronomeId !== null) {
+      clearInterval(this.standaloneMetronomeId);
+      this.standaloneMetronomeId = null;
     }
   }
 
@@ -252,6 +317,19 @@ class PianoAudioEngine {
         allNotes.forEach((n, idx) => {
           synth.triggerAttackRelease(n, '2n', playTime + 0.09 * (idx + 1));
         });
+      }
+
+      // Schedule studio metronome click ticks on each beat when enabled
+      if (this.metronomeEnabled && this.clickSynth) {
+        const beatCount = Math.max(1, Math.round(chord.beats));
+        for (let b = 0; b < beatCount; b++) {
+          const tickPitch = b === 0 ? 'C6' : 'G5';
+          try {
+            this.clickSynth.triggerAttackRelease(tickPitch, '32n', playTime + b * beatSeconds);
+          } catch {
+            // Safe fallback
+          }
+        }
       }
 
       accumulatedTime += durationSeconds;

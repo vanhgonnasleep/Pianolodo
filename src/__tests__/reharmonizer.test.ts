@@ -20,4 +20,16 @@ describe('Vibe Reharmonization Engine', () => {
     const passing = state.reharmonizedChords.filter((c) => c.functionRole !== 'primary');
     expect(passing.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('preserves Slash Bass inversions (C/E) and borrowed Minor iv / Secondary Dominant qualities (Audit Fix)', () => {
+    const state = buildProgressionState('C/E - E7 - Am - Fm', 'pop-ballad', 1, 'C');
+    const symbols = state.reharmonizedChords.map((c) => c.symbol);
+
+    // Slash bass /E must be preserved!
+    expect(symbols[0]).toContain('/E');
+    // Secondary dominant E7 must stay Dominant (not turned into Em7)
+    expect(symbols[1].startsWith('E7')).toBe(true);
+    // Borrowed minor iv (Fm in C major) must stay Minor (Fm7), NOT Major Fadd9!
+    expect(symbols[3].startsWith('Fm')).toBe(true);
+  });
 });

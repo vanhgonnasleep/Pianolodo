@@ -9,6 +9,10 @@ import {
   extractThreeLayerNotesFromPcm,
   mergePcmChunks,
   analyzeAudioBuffer,
+  extractChromagramFromPcm,
+  detectBpmFromPcm,
+  smoothChordSequenceViterbi,
+  ScoredChordCandidate,
 } from '../core/audioChordAnalyzer';
 
 describe('Audio & Melody-to-Chord Analyzer DSP Engine', () => {
@@ -147,5 +151,72 @@ describe('Audio & Melody-to-Chord Analyzer DSP Engine', () => {
     const result = await analyzeAudioBuffer(fakeAudioBuffer);
     expect(result.duration).toBe(30);
     expect(result.segments).toHaveLength(15);
+  });
+
+  it('rejects sus4 false positives on F Major audio rich in bass harmonic overtones (DSP v2.0)', () => {
+    const sampleRate = 16000;
+    const duration = 1.5;
+    const totalSamples = Math.floor(sampleRate * duration);
+    const pcm = new Float32Array(totalSamples);
+
+    // Synthesize realistic piano F Major with strong bass F2 (87.31Hz) + 2nd harmonic F3 + 3rd harmonic C4 + C3 + C3's 3rd harmonic G4 + A3
+    for (let i = 0; i < totalSamples; i++) {
+      const t = i / sampleRate;
+      const f2 = Math.sin(2 * Math.PI * 87.31 * t) * 0.55;
+      const f3Overtone = Math.sin(2 * Math.PI * 174.61 * t) * 0.25;
+      const c4Overtone = Math.sin(2 * Math.PI * 261.63 * t) * 0.3;
+      const a3Third = Math.sin(2 * Math.PI * 220.0 * t) * 0.35;
+      const g4WeakOvertone = Math.sin(2 * Math.PI * 392.0 * t) * 0.1;
+      pcm[i] = f2 + f3Overtone + c4Overtone + a3Third + g4WeakOvertone;
+    }
+
+    const chroma = extractChromagramFromPcm(pcm, sampleRate, 0, totalSamples);
+    const match = matchChromaToChord(chroma, true);
+    expect(match.symbol).toBe('F');
+  });
+
+  it('detects genuine tempo via Onset Autocorrelation (90 BPM & 120 BPM) instead of static 70 BPM', () => {
+    const sampleRate = 8000;
+    const duration = 8.0;
+    const totalSamples = sampleRate * duration;
+
+    const synthPulseAtBpm = (targetBpm: number) => {
+      const pcm = new Float32Array(totalSamples);
+      const beatSec = 60 / targetBpm;
+      for (let beat = 0; beat * beatSec < duration; beat++) {
+        const start = Math.floor(beat * beatSec * sampleRate);
+        const len = Math.floor(0.12 * sampleRate);
+        for (let j = 0; j < len && start + j < totalSamples; j++) {
+          const t = j / sampleRate;
+          pcm[start + j] += Math.sin(2 * Math.PI * 180 * t) * Math.exp(-t * 25);
+        }
+      }
+      return pcm;
+    };
+
+    const detected120 = detectBpmFromPcm(synthPulseAtBpm(120), sampleRate);
+    expect(Math.abs(detected120 - 120)).toBeLessThanOrEqual(3);
+
+    const detected90 = detectBpmFromPcm(synthPulseAtBpm(90), sampleRate);
+    expect(Math.abs(detected90 - 90)).toBeLessThanOrEqual(3);
+  });
+
+  it('smooths transient 1-frame chord flicker using Viterbi HMM temporal smoothing', () => {
+    const makeFrame = (top: [string, number], alt: [string, number]): ScoredChordCandidate[] => [
+      { symbol: top[0], rootIndex: 0, score: top[1], confidence: 85 },
+      { symbol: alt[0], rootIndex: 5, score: alt[1], confidence: 80 },
+    ];
+
+    // Frame 2 has a slight transient noise spike for Fsus4 (0.78) over C (0.74), surrounded by strong C frames
+    const frames: ScoredChordCandidate[][] = [
+      makeFrame(['C', 0.92], ['Fsus4', 0.4]),
+      makeFrame(['C', 0.9], ['Fsus4', 0.45]),
+      makeFrame(['Fsus4', 0.78], ['C', 0.74]),
+      makeFrame(['C', 0.91], ['Fsus4', 0.42]),
+      makeFrame(['C', 0.92], ['Fsus4', 0.4]),
+    ];
+
+    const smoothed = smoothChordSequenceViterbi(frames, 'C');
+    expect(smoothed.map((s) => s.symbol)).toEqual(['C', 'C', 'C', 'C', 'C']);
   });
 });

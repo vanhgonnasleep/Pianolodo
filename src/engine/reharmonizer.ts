@@ -64,16 +64,35 @@ export function buildProgressionState(
   const upgradedPrimaries: IntermediateChord[] = parsed.items.map((item) => {
     const { extension, ruleId } = getVibeExtensionForDegree(item.degreeNumber, vibe);
     let upgradedSymbol = item.symbol;
+    const baseSym = item.symbol.split('/')[0];
+    const slashSuffix = item.bass ? `/${item.bass}` : '';
 
-    if (item.degreeNumber > 0) {
-      if (item.degreeNumber === 1 || item.degreeNumber === 4) {
-        upgradedSymbol = `${item.root}${extension}`;
-      } else if (item.degreeNumber === 2 || item.degreeNumber === 3 || item.degreeNumber === 6) {
-        upgradedSymbol = `${item.root}${extension}`;
-      } else if (item.degreeNumber === 5) {
-        upgradedSymbol = `${item.root}${extension}`;
-      } else if (item.degreeNumber === 7) {
-        upgradedSymbol = `${item.root}${extension}`;
+    // Respect explicit non-diatonic chord qualities (borrowed minor iv like Fm, secondary dominants like E7, dim/sus4)
+    const isExplicitMinor = baseSym.includes('m') && !baseSym.includes('maj') && !baseSym.includes('dim');
+    const isExplicitDom7 =
+      (baseSym.includes('7') || baseSym.includes('9') || baseSym.includes('13')) &&
+      !baseSym.includes('maj') &&
+      !isExplicitMinor &&
+      !baseSym.includes('dim');
+    const isExplicitDimOrSus =
+      baseSym.includes('dim') || baseSym.includes('m7b5') || baseSym.includes('sus') || baseSym.includes('aug');
+
+    if (isExplicitDimOrSus) {
+      upgradedSymbol = `${baseSym}${slashSuffix}`;
+    } else if (item.degreeNumber > 0) {
+      const profile = VIBE_PROFILES[vibe] || VIBE_PROFILES['pop-ballad'];
+
+      if ((item.degreeNumber === 1 || item.degreeNumber === 4) && isExplicitMinor) {
+        // Borrowed minor iv (e.g. Fm in C) or tonic minor i -> keep Minor color!
+        upgradedSymbol = `${item.root}${profile.preferredMinorII}${slashSuffix}`;
+      } else if ((item.degreeNumber === 2 || item.degreeNumber === 3 || item.degreeNumber === 6) && isExplicitDom7) {
+        // Secondary Dominant (e.g. E7 = V7/vi, A7 = V7/ii, D7 = V7/V) -> keep Dominant color!
+        upgradedSymbol = `${item.root}${vibe === 'pop-ballad' ? '7' : '7b9'}${slashSuffix}`;
+      } else if ((item.degreeNumber === 2 || item.degreeNumber === 3 || item.degreeNumber === 6) && !isExplicitMinor && item.quality === 'Major') {
+        // Major borrowed III / VI / II chord -> preserve Major color!
+        upgradedSymbol = `${item.root}${profile.preferredMajorI}${slashSuffix}`;
+      } else {
+        upgradedSymbol = `${item.root}${extension}${slashSuffix}`;
       }
     }
 

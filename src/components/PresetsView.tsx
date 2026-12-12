@@ -17,7 +17,7 @@ export const PresetsView: React.FC<PresetsViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="p-6 md:p-8 rounded-2xl bg-[#FFFFFF] dark:bg-[#121217] border border-[#E5DFD7] dark:border-[#272736] relative overflow-hidden shadow-sm">
+      <div className="p-6 md:p-8 rounded-2xl bg-[#FFFFFF] dark:bg-[#1C203B]/80 backdrop-blur-xl border border-[#E5DFD7] dark:border-white/12 relative overflow-hidden shadow-sm">
         <div className="absolute top-0 right-0 w-80 h-80 bg-[#D97706]/5 dark:bg-[#F59E0B]/10 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 space-y-2 max-w-2xl">
           <div className="flex items-center gap-2">
@@ -54,13 +54,13 @@ export const PresetsView: React.FC<PresetsViewProps> = ({
               className={`p-5 rounded-2xl border transition-all duration-200 flex flex-col justify-between space-y-4 shadow-sm ${
                 isSelected
                   ? 'bg-[#FEF3C7]/40 dark:bg-[#1E1B2A] border-[#D97706] dark:border-[#F59E0B] shadow-md shadow-[#D97706]/10 glow-amber'
-                  : 'bg-[#FFFFFF] dark:bg-[#161622] border-[#E5DFD7] dark:border-[#272736] hover:border-[#D1C8BD] dark:hover:border-[#38384D]'
+                  : 'bg-[#FFFFFF] dark:bg-[#15192C]/80 border-[#E5DFD7] dark:border-white/12 hover:border-[#D1C8BD] dark:hover:border-[#38384D]'
               }`}
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="w-7 h-7 rounded-lg bg-[#FAF8F5] dark:bg-[#0C0C10] border border-[#E5DFD7] dark:border-[#272736] flex items-center justify-center text-[#D97706] dark:text-[#F59E0B]">
+                    <span className="w-7 h-7 rounded-lg bg-[#FAF8F5] dark:bg-[#0C0C10] border border-[#E5DFD7] dark:border-white/12 flex items-center justify-center text-[#D97706] dark:text-[#F59E0B]">
                       <Music className="w-3.5 h-3.5" />
                     </span>
                     <span className="text-xs font-mono font-bold text-[#78716C] dark:text-[#9494A6]">
@@ -80,7 +80,7 @@ export const PresetsView: React.FC<PresetsViewProps> = ({
                   <h3 className="text-base font-bold text-[#1C1917] dark:text-[#F4F4F6] tracking-tight">
                     {name}
                   </h3>
-                  <div className="mt-1 font-mono text-sm font-extrabold text-[#D97706] dark:text-[#F59E0B] bg-[#FAF8F5] dark:bg-[#0C0C10] px-3 py-1.5 rounded-lg border border-[#E5DFD7] dark:border-[#272736] inline-block">
+                  <div className="mt-1 font-mono text-sm font-extrabold text-[#D97706] dark:text-[#F59E0B] bg-[#FAF8F5] dark:bg-[#0C0C10] px-3 py-1.5 rounded-lg border border-[#E5DFD7] dark:border-white/12 inline-block">
                     {preset.degreeInput}
                   </div>
                 </div>
@@ -90,7 +90,7 @@ export const PresetsView: React.FC<PresetsViewProps> = ({
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-[#F5F1EB] dark:border-[#272736] flex items-center justify-between">
+              <div className="pt-3 border-t border-[#F5F1EB] dark:border-white/12 flex items-center justify-between">
                 <span className="text-[11px] font-mono text-[#A8A29E] dark:text-[#63637E] uppercase">
                   Vibe: {preset.defaultVibe}
                 </span>
@@ -100,7 +100,7 @@ export const PresetsView: React.FC<PresetsViewProps> = ({
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
                     isSelected
                       ? 'bg-[#D97706] dark:bg-[#F59E0B] text-white dark:text-[#09090B] shadow-xs'
-                      : 'bg-[#FAF8F5] dark:bg-[#181824] hover:bg-[#F5F1EB] dark:hover:bg-[#222232] text-[#1C1917] dark:text-[#F4F4F6] border border-[#E5DFD7] dark:border-[#272736]'
+                      : 'bg-[#FAF8F5] dark:bg-[#181824] hover:bg-[#F5F1EB] dark:hover:bg-[#222232] text-[#1C1917] dark:text-[#F4F4F6] border border-[#E5DFD7] dark:border-white/12'
                   }`}
                 >
                   <span>{lang === 'vi' ? 'Nạp vào Studio' : 'Load into Studio'}</span>
