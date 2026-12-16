@@ -104,4 +104,20 @@ describe('Piano Harmony Coach UI Integration', () => {
     expect(bb2Key).toBeTruthy();
     expect(ab4Key).toBeTruthy();
   });
+
+  it('toggles Light and Dark appearance cleanly on html root (.dark class & data-theme)', () => {
+    window.localStorage.removeItem('pianolodo_theme');
+    render(<App />);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    const toggleBtn = screen.getByRole('button', { name: /Toggle theme/i });
+    fireEvent.click(toggleBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    fireEvent.click(toggleBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
 });

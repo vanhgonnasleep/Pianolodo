@@ -657,8 +657,8 @@ export const PracticeGymView: React.FC<PracticeGymViewProps> = ({
             )}
 
             {/* Live Interactive Practice Keyboard */}
-            <div className="p-4 rounded-2xl bg-[#0C0E1A] border border-white/12 space-y-2">
-              <div className="flex items-center justify-between text-xs text-[#CBD5E1]">
+            <div className="p-4 rounded-2xl bg-[#ECEAE4] dark:bg-[#0C0E1A] border border-[#E5DFD7] dark:border-white/12 space-y-2">
+              <div className="flex items-center justify-between text-xs text-[#44403C] dark:text-[#CBD5E1]">
                 <span className="font-bold flex items-center gap-1.5">
                   <Keyboard className="w-3.5 h-3.5 text-[#F59E0B]" />
                   {lang === 'vi'
@@ -830,7 +830,7 @@ export const PracticeGymView: React.FC<PracticeGymViewProps> = ({
                           : 'bg-rose-500/20 border-rose-400 text-rose-300'
                         : guessed !== undefined
                         ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#38BDF8]'
-                        : 'bg-[#1C203B]/60 border-dashed border-white/25 text-[#94A3B8]'
+                        : 'bg-[#F5F1EB] dark:bg-[#1C203B]/60 border-dashed border-[#D6CFC5] dark:border-white/25 text-[#78716C] dark:text-[#94A3B8]'
                     }`}
                   >
                     <span>
@@ -852,7 +852,7 @@ export const PracticeGymView: React.FC<PracticeGymViewProps> = ({
           </div>
 
           {/* 13-Key Octave Piano (C4..C5 with all 5 Black Keys) */}
-          <div className="p-4 rounded-2xl bg-[#0C0E1A] border border-white/12">
+          <div className="p-4 rounded-2xl bg-[#ECEAE4] dark:bg-[#0C0E1A] border border-[#E5DFD7] dark:border-white/12">
             {renderInteractiveKeyboard(
               60,
               72,
@@ -865,12 +865,12 @@ export const PracticeGymView: React.FC<PracticeGymViewProps> = ({
 
           {/* Feedback & Next Button */}
           {dictationStatus !== 'playing' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#15192C] border border-white/15">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#FAF8F5] dark:bg-[#15192C] border border-[#E5DFD7] dark:border-white/15">
               <div className="flex items-center gap-2 text-sm font-bold">
                 {dictationStatus === 'correct' ? (
                   <>
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                    <span className="text-emerald-300">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500 dark:text-emerald-400" />
+                    <span className="text-emerald-700 dark:text-emerald-300">
                       {lang === 'vi'
                         ? `🎯 Tai quá chuẩn! Đáp án chính xác: ${targetDictationMidis.map((m) => midiToNoteName(m, preferFlat)).join(' → ')}`
                         : `🎯 Spot on! Notes: ${targetDictationMidis.map((m) => midiToNoteName(m, preferFlat)).join(' → ')}`}
@@ -878,8 +878,8 @@ export const PracticeGymView: React.FC<PracticeGymViewProps> = ({
                   </>
                 ) : (
                   <>
-                    <XCircle className="w-5 h-5 text-rose-400" />
-                    <span className="text-rose-300">
+                    <XCircle className="w-5 h-5 text-rose-500 dark:text-rose-400" />
+                    <span className="text-rose-700 dark:text-rose-300">
                       {lang === 'vi'
                         ? `Chưa khớp rồi! Chuỗi nốt đúng là: ${targetDictationMidis.map((m) => midiToNoteName(m, preferFlat)).join(' → ')} (đã tô xanh trên đàn)`
                         : `Close! Correct notes: ${targetDictationMidis.map((m) => midiToNoteName(m, preferFlat)).join(' → ')}`}

@@ -1,8 +1,13 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   html {
     font-size: 17px;
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
   }
   @media (min-width: 1536px) {
     html {
@@ -71,16 +76,30 @@
   }
 }
 
-/* Twilight Aurora Glass Card Utilities */
+/* Theme-Aware Studio Glass Card Utilities (Warm Ivory Light + Twilight Dark) */
 .aurora-card {
-  background-color: rgba(35, 41, 70, 0.75);
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid #E5DFD7;
+  box-shadow: 0 4px 20px rgba(28, 25, 23, 0.05);
+}
+
+.dark .aurora-card {
+  background-color: rgba(24, 28, 48, 0.82);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 32px rgba(10, 14, 28, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 32px rgba(10, 14, 28, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .aurora-well {
+  background-color: #F5F2EC;
+  border: 1px solid #E5DFD7;
+  color: #1C1917;
+}
+
+.dark .aurora-well {
   background-color: rgba(21, 25, 44, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: #F8FAFC;

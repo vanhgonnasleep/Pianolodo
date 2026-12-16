@@ -140,11 +140,11 @@ export const StudioHeroStage: React.FC<StudioHeroStageProps> = ({
               aria-label="Voicing"
               className="h-10 bg-black/[0.03] dark:bg-[#090B12] border border-black/[0.09] dark:border-white/[0.1] rounded-xl px-3 text-xs font-semibold text-[#18181B] dark:text-[#E4E4E7] focus:outline-none focus:border-amber-500 cursor-pointer shrink-0"
             >
-              <option value="ergonomic-split" className="dark:bg-[#111420]">Split Voicing</option>
-              <option value="rootless-a" className="dark:bg-[#111420]">Rootless A</option>
-              <option value="rootless-b" className="dark:bg-[#111420]">Rootless B</option>
-              <option value="drop-2" className="dark:bg-[#111420]">Drop-2</option>
-              <option value="quartal" className="dark:bg-[#111420]">Quartal 4ths</option>
+              <option value="ergonomic-split" className="bg-white text-[#18181B] dark:bg-[#111420] dark:text-white">Split Voicing</option>
+              <option value="rootless-a" className="bg-white text-[#18181B] dark:bg-[#111420] dark:text-white">Rootless A</option>
+              <option value="rootless-b" className="bg-white text-[#18181B] dark:bg-[#111420] dark:text-white">Rootless B</option>
+              <option value="drop-2" className="bg-white text-[#18181B] dark:bg-[#111420] dark:text-white">Drop-2</option>
+              <option value="quartal" className="bg-white text-[#18181B] dark:bg-[#111420] dark:text-white">Quartal 4ths</option>
             </select>
           </div>
 
@@ -179,7 +179,7 @@ export const StudioHeroStage: React.FC<StudioHeroStageProps> = ({
                     className={`w-6 py-1 rounded-md text-[11px] font-mono font-bold transition ${
                       spiceLevel === lvl
                         ? 'bg-amber-500 text-black'
-                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-white'
+                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
                     }`}
                   >
                     {lvl}

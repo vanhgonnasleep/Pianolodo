@@ -197,7 +197,7 @@ export const ChordTimeline: React.FC<ChordTimelineProps> = ({
               type="button"
               onClick={onExportMidi}
               title={lang === 'vi' ? 'Xuất file .MID' : 'Export .MID'}
-              className="h-8 px-2 rounded-lg bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.07] dark:border-white/[0.08] text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-white flex items-center gap-1 transition"
+              className="h-8 px-2 rounded-lg bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.07] dark:border-white/[0.08] text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white flex items-center gap-1 transition"
             >
               <Download className="w-3 h-3" />
               <span>MID</span>
@@ -209,7 +209,7 @@ export const ChordTimeline: React.FC<ChordTimelineProps> = ({
               type="button"
               onClick={onShareUrl}
               title={lang === 'vi' ? 'Chia sẻ link' : 'Share'}
-              className="w-8 h-8 rounded-lg bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-white flex items-center justify-center transition"
+              className="w-8 h-8 rounded-lg bg-black/[0.04] dark:bg-white/[0.04] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] border border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white flex items-center justify-center transition"
             >
               <Share2 className="w-3.5 h-3.5" />
             </button>
@@ -230,7 +230,7 @@ export const ChordTimeline: React.FC<ChordTimelineProps> = ({
             <button
               type="button"
               onClick={closeBridgeModal}
-              className="p-1 rounded-lg text-[#71717A] hover:text-white"
+              className="p-1 rounded-lg text-[#71717A] hover:text-[#18181B] dark:hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>

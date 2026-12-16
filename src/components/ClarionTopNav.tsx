@@ -268,16 +268,16 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
               aria-label="Key"
               className="bg-transparent font-mono font-bold text-xs text-[#18181B] dark:text-[#FAFAFA] focus:outline-none cursor-pointer px-1.5"
             >
-              <optgroup label="Major" className="dark:bg-[#141722]">
+              <optgroup label="Major" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
                 {MAJOR_KEYS.map((k) => (
-                  <option key={k} value={k} className="dark:bg-[#141722]">
+                  <option key={k} value={k} className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
                     {k} Maj
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Minor" className="dark:bg-[#141722]">
+              <optgroup label="Minor" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
                 {MINOR_KEYS.map((k) => (
-                  <option key={k} value={k} className="dark:bg-[#141722]">
+                  <option key={k} value={k} className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
                     {k}
                   </option>
                 ))}
@@ -290,7 +290,7 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
           <button
             type="button"
             onClick={() => onTranspose(-1)}
-            className="px-1.5 text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
+            className="px-1.5 text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white"
             title="-1 semitone"
           >
             -1
@@ -298,7 +298,7 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
           <button
             type="button"
             onClick={() => onTranspose(1)}
-            className="px-1.5 text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
+            className="px-1.5 text-[11px] font-mono font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white"
             title="+1 semitone"
           >
             +1
@@ -311,13 +311,13 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
           onChange={(e) => onGrooveChange(e.target.value as GroovePatternId)}
           className="h-8 bg-black/[0.04] dark:bg-white/[0.05] rounded-lg border border-black/[0.07] dark:border-white/[0.08] px-2.5 text-xs font-medium text-[#18181B] dark:text-[#E4E4E7] focus:outline-none cursor-pointer"
         >
-          <option value="ballad-arpeggio" className="dark:bg-[#141722]">Ballad Arpeggio</option>
-          <option value="block" className="dark:bg-[#141722]">Block Chords</option>
-          <option value="rnb-pulse" className="dark:bg-[#141722]">R&B Pulse</option>
-          <option value="bossa-nova" className="dark:bg-[#141722]">Bossa Nova</option>
-          <option value="dilla-swing" className="dark:bg-[#141722]">Dilla Swing</option>
-          <option value="gospel-walk" className="dark:bg-[#141722]">Gospel Walk</option>
-          <option value="cinematic-wave" className="dark:bg-[#141722]">Cinematic Wave</option>
+          <option value="ballad-arpeggio" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Ballad Arpeggio</option>
+          <option value="block" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Block Chords</option>
+          <option value="rnb-pulse" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">R&B Pulse</option>
+          <option value="bossa-nova" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Bossa Nova</option>
+          <option value="dilla-swing" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Dilla Swing</option>
+          <option value="gospel-walk" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Gospel Walk</option>
+          <option value="cinematic-wave" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Cinematic Wave</option>
         </select>
 
         {/* BPM Hardware Stepper */}
@@ -325,7 +325,7 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
           <button
             type="button"
             onClick={() => onBpmChange(Math.max(50, bpm - 5))}
-            className="px-1.5 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
+            className="px-1.5 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white"
           >
             −
           </button>
@@ -335,7 +335,7 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
           <button
             type="button"
             onClick={() => onBpmChange(Math.min(160, bpm + 5))}
-            className="px-1.5 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA] hover:text-white"
+            className="px-1.5 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white"
           >
             +
           </button>
@@ -349,8 +349,8 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
             title="Metronome Click"
             className={`w-8 h-8 rounded-lg flex items-center justify-center border transition ${
               isMetronomeOn
-                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-500 dark:text-emerald-400'
-                : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-white'
+                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-600 dark:text-emerald-400'
+                : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
             }`}
           >
             <Timer className="w-3.5 h-3.5" />
@@ -364,7 +364,7 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
           className={`w-8 h-8 rounded-lg flex items-center justify-center border transition ${
             isLooping
               ? 'bg-amber-500/20 border-amber-500/50 text-amber-600 dark:text-amber-400'
-              : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-white'
+              : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
           }`}
         >
           <Repeat className="w-3.5 h-3.5" />
@@ -378,9 +378,28 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
             type="button"
             onClick={onToggleTheme}
             aria-label="Toggle theme"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#71717A] dark:text-[#A1A1AA] hover:bg-black/5 dark:hover:bg-white/10 transition"
+            title={
+              theme === 'dark'
+                ? lang === 'vi'
+                  ? 'Chuyển sang giao diện Sáng'
+                  : 'Switch to Light Mode'
+                : lang === 'vi'
+                ? 'Chuyển sang giao diện Tối'
+                : 'Switch to Dark Mode'
+            }
+            className="pressable h-8 px-2.5 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] flex items-center gap-1.5 text-xs font-semibold text-[#18181B] dark:text-[#FAFAFA] transition"
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {theme === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <span className="hidden xl:inline">{lang === 'vi' ? 'Sáng' : 'Light'}</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="hidden xl:inline">{lang === 'vi' ? 'Tối' : 'Dark'}</span>
+              </>
+            )}
           </button>
         )}
 
