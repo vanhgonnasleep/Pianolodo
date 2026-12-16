@@ -73,4 +73,31 @@ describe('Smooth Two-Hand Voice-Leading Solver', () => {
     const cSharpDimLH = voiced[1].leftHand;
     expect(cSharpDimLH[1].midi - cSharpDimLH[0].midi).toBe(6);
   });
+
+  it('voices minor 7th chords (Dm7, Am7) with minor 3rd (F, C) and NEVER major 3rd (F#, C#)', () => {
+    const voiced = voiceChordSequence(
+      [
+        { symbol: 'Dm7', romanDegree: 'ii7', functionRole: 'primary', ruleId: 'ext-min9' },
+        { symbol: 'G7', romanDegree: 'V7', functionRole: 'primary', ruleId: 'ext-dom13sus4' },
+        { symbol: 'Am7', romanDegree: 'vi7', functionRole: 'primary', ruleId: 'ext-min9' },
+        { symbol: 'Bm7b5', romanDegree: 'viiø7', functionRole: 'primary', ruleId: 'ext-min9' },
+      ],
+      'C'
+    );
+    const dm7Rh = voiced[0].rightHand.map((n) => n.pitchClass);
+    expect(dm7Rh).toContain('F');
+    expect(dm7Rh).not.toContain('F#');
+
+    const g7Rh = voiced[1].rightHand.map((n) => n.pitchClass);
+    expect(g7Rh).toContain('B');
+    expect(g7Rh).toContain('F');
+
+    const am7Rh = voiced[2].rightHand.map((n) => n.pitchClass);
+    expect(am7Rh).toContain('C');
+    expect(am7Rh).not.toContain('C#');
+
+    const bm7b5Rh = voiced[3].rightHand.map((n) => n.pitchClass);
+    expect(bm7b5Rh).toContain('F');
+    expect(bm7b5Rh).not.toContain('F#');
+  });
 });

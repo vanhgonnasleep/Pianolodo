@@ -92,31 +92,22 @@ export function getRightHandPitchClasses(
   }
 
   // Default ergonomic-split: Special Bill Evans / Berklee rootless / color voicings
-  if (symbol.includes('13')) {
-    // b7, 9, 3, 13
-    const b7 = Note.transpose(root, '7m');
-    const m9 = Note.transpose(root, '9M');
-    const m3 = Note.transpose(root, '3M');
-    const m13 = Note.transpose(root, '13M');
-    return [b7, m9, m3, m13].map((n) => Note.pitchClass(n));
-  }
-  if (symbol.includes('m9') || symbol.includes('min9')) {
-    // b3, 5, b7, 9
+  // Always inspect `main` (without slash bass) and check half-dim / dim / minor BEFORE dominant!
+  if (main.includes('m7b5') || main.includes('ø')) {
+    // Half-diminished: 1, b3, b5, b7
     const b3 = Note.transpose(root, '3m');
-    const p5 = Note.transpose(root, '5P');
+    const d5 = Note.transpose(root, '5d');
     const b7 = Note.transpose(root, '7m');
-    const m9 = Note.transpose(root, '9M');
-    return [b3, p5, b7, m9].map((n) => Note.pitchClass(n));
+    return [root, b3, d5, b7].map((n) => Note.pitchClass(n));
   }
-  if (symbol.includes('maj9')) {
-    // 3, 5, 7, 9
-    const m3 = Note.transpose(root, '3M');
-    const p5 = Note.transpose(root, '5P');
-    const m7 = Note.transpose(root, '7M');
-    const m9 = Note.transpose(root, '9M');
-    return [m3, p5, m7, m9].map((n) => Note.pitchClass(n));
+  if (main.includes('dim7')) {
+    // Diminished 7th: 1, b3, b5, bb7
+    const m3 = Note.transpose(root, '3m');
+    const d5 = Note.transpose(root, '5d');
+    const d7 = Note.transpose(root, '7d');
+    return [root, m3, d5, d7].map((n) => Note.pitchClass(n));
   }
-  if (symbol.includes('9sus4') || symbol.includes('sus4')) {
+  if (main.includes('9sus4') || main.includes('sus4')) {
     // 4, 5, b7, 9
     const p4 = Note.transpose(root, '4P');
     const p5 = Note.transpose(root, '5P');
@@ -124,53 +115,89 @@ export function getRightHandPitchClasses(
     const m9 = Note.transpose(root, '9M');
     return [p4, p5, b7, m9].map((n) => Note.pitchClass(n));
   }
-  if (symbol.includes('7b9')) {
-    // 3, 5, b7, b9
+  if (main.includes('m11') || main.includes('min11')) {
+    // Minor 11: b3, b7, 9, 11
+    const b3 = Note.transpose(root, '3m');
+    const b7 = Note.transpose(root, '7m');
+    const m9 = Note.transpose(root, '9M');
+    const p11 = Note.transpose(root, '4P');
+    return [b3, b7, m9, p11].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('m13') || main.includes('min13')) {
+    // Minor 13: b3, b7, 9, 13
+    const b3 = Note.transpose(root, '3m');
+    const b7 = Note.transpose(root, '7m');
+    const m9 = Note.transpose(root, '9M');
+    const m13 = Note.transpose(root, '13M');
+    return [b3, b7, m9, m13].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('m9') || main.includes('min9')) {
+    // Minor 9: b3, 5, b7, 9
+    const b3 = Note.transpose(root, '3m');
+    const p5 = Note.transpose(root, '5P');
+    const b7 = Note.transpose(root, '7m');
+    const m9 = Note.transpose(root, '9M');
+    return [b3, p5, b7, m9].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('m7') || main.includes('min7')) {
+    // Minor 7: b3, 5, b7, 1 (MUST run before dominant `endsWith('7')`!)
+    const b3 = Note.transpose(root, '3m');
+    const p5 = Note.transpose(root, '5P');
+    const b7 = Note.transpose(root, '7m');
+    return [b3, p5, b7, root].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('m6') || main.includes('min6')) {
+    // Minor 6: 1, b3, 5, 6
+    const m3 = Note.transpose(root, '3m');
+    const p5 = Note.transpose(root, '5P');
+    const m6 = Note.transpose(root, '6M');
+    return [root, m3, p5, m6].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('maj9')) {
+    // Major 9: 3, 5, 7, 9
+    const m3 = Note.transpose(root, '3M');
+    const p5 = Note.transpose(root, '5P');
+    const m7 = Note.transpose(root, '7M');
+    const m9 = Note.transpose(root, '9M');
+    return [m3, p5, m7, m9].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('maj7')) {
+    // Major 7: 3, 5, 7, 1
+    const m3 = Note.transpose(root, '3M');
+    const p5 = Note.transpose(root, '5P');
+    const m7 = Note.transpose(root, '7M');
+    return [m3, p5, m7, root].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('13')) {
+    // Dominant 13: b7, 9, 3, 13
+    const b7 = Note.transpose(root, '7m');
+    const m9 = Note.transpose(root, '9M');
+    const m3 = Note.transpose(root, '3M');
+    const m13 = Note.transpose(root, '13M');
+    return [b7, m9, m3, m13].map((n) => Note.pitchClass(n));
+  }
+  if (main.includes('7b9')) {
+    // Dominant 7b9: 3, 5, b7, b9
     const m3 = Note.transpose(root, '3M');
     const p5 = Note.transpose(root, '5P');
     const b7 = Note.transpose(root, '7m');
     const b9 = Note.transpose(root, '9m');
     return [m3, p5, b7, b9].map((n) => Note.pitchClass(n));
   }
-  if (symbol.includes('7#11')) {
-    // 3, b7, 9, #11
+  if (main.includes('7#11')) {
+    // Dominant 7#11: 3, b7, 9, #11
     const m3 = Note.transpose(root, '3M');
     const b7 = Note.transpose(root, '7m');
     const m9 = Note.transpose(root, '9M');
     const a11 = Note.transpose(root, '11A');
     return [m3, b7, m9, a11].map((n) => Note.pitchClass(n));
   }
-  if (symbol.includes('dim7')) {
-    // 1, b3, b5, bb7
-    const m3 = Note.transpose(root, '3m');
-    const d5 = Note.transpose(root, '5d');
-    const d7 = Note.transpose(root, '7d');
-    return [root, m3, d5, d7].map((n) => Note.pitchClass(n));
-  }
-  if (symbol.includes('m6')) {
-    // 1, b3, 5, 6
-    const m3 = Note.transpose(root, '3m');
-    const p5 = Note.transpose(root, '5P');
-    const m6 = Note.transpose(root, '6M');
-    return [root, m3, p5, m6].map((n) => Note.pitchClass(n));
-  }
-  if (symbol.includes('maj7')) {
-    const m3 = Note.transpose(root, '3M');
-    const p5 = Note.transpose(root, '5P');
-    const m7 = Note.transpose(root, '7M');
-    return [m3, p5, m7, root].map((n) => Note.pitchClass(n));
-  }
-  if (symbol.endsWith('7')) {
+  if (main.endsWith('7')) {
+    // Dominant 7: b7, 1, 3, 5
     const m3 = Note.transpose(root, '3M');
     const p5 = Note.transpose(root, '5P');
     const b7 = Note.transpose(root, '7m');
     return [b7, root, m3, p5].map((n) => Note.pitchClass(n));
-  }
-  if (symbol.includes('m7')) {
-    const b3 = Note.transpose(root, '3m');
-    const p5 = Note.transpose(root, '5P');
-    const b7 = Note.transpose(root, '7m');
-    return [b3, p5, b7, root].map((n) => Note.pitchClass(n));
   }
 
   // Fallback: take chord notes from Tonal
