@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import {
   BridgeCandidate,
   GroovePatternId,
@@ -27,7 +27,6 @@ import { ExplanationAndCurriculum } from './components/ExplanationAndCurriculum'
 import { ChordCadenceWorkbench } from './components/ChordCadenceWorkbench';
 import { AiProgressionSuggester } from './components/AiProgressionSuggester';
 import { CircleOfFifths } from './components/CircleOfFifths';
-import { FocusMusicModal } from './components/FocusMusicModal';
 import { SongChordAnalyzerModal } from './components/SongChordAnalyzerModal';
 import { useHoverPreview } from './hooks/useHoverPreview';
 import { useQwertyPiano } from './hooks/useQwertyPiano';
@@ -128,8 +127,19 @@ export const App: React.FC = () => {
 
   // Modals
   const [isCurriculumDrawerOpen, setIsCurriculumDrawerOpen] = useState<boolean>(false);
-  const [isFocusModalOpen, setIsFocusModalOpen] = useState<boolean>(false);
   const [isSongAnalyzerOpen, setIsSongAnalyzerOpen] = useState<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  // Stop audio & timers cleanly on unmount
+  useEffect(() => {
+    return () => {
+      pianoAudioEngine.stopPlayback();
+      pianoAudioEngine.stopStandaloneMetronome();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // QWERTY Computer Keyboard Live Play & Reverse Chord Detector
   const {
@@ -296,7 +306,13 @@ export const App: React.FC = () => {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2500);
   };
 
   const handleInputChange = (val: string) => {
@@ -409,6 +425,11 @@ export const App: React.FC = () => {
   }, []);
 
   const handleSelectChord = (idx: number) => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      setPlayingIndex(null);
+      setPlayingMode(null);
+    }
     setActiveChordIndex(idx);
     const chord = progressionState.reharmonizedChords[idx];
     if (chord) {
@@ -437,7 +458,9 @@ export const App: React.FC = () => {
       groove,
       voicing: voicingTopology,
     });
-    navigator.clipboard.writeText(url);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
     showToast(t('sharedUrlToast', lang));
   };
 
@@ -446,13 +469,15 @@ export const App: React.FC = () => {
     handleInputChange(nextInput);
   };
 
-  // Keyboard Shortcuts (Space: Play/Stop, ArrowLeft/Right: Step chords, H: Scrub)
+  // Keyboard Shortcuts (Space: Play/Stop, ArrowLeft/Right: Step chords, Alt+H: Scrub)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isSongAnalyzerOpen) return;
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement
+        e.target instanceof HTMLSelectElement ||
+        (e.target as HTMLElement).isContentEditable
       ) {
         return;
       }
@@ -489,21 +514,23 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, handleStop, handlePlayReharmonized, progressionState.reharmonizedChords, toggleHoverScrub]);
+  }, [isSongAnalyzerOpen, isPlaying, handleStop, handlePlayReharmonized, progressionState.reharmonizedChords, toggleHoverScrub]);
 
   const activeChord = progressionState.reharmonizedChords[activeChordIndex] || null;
   const progressionChordsStr = progressionState.reharmonizedChords.map((c) => c.symbol).join(' - ');
 
   const handleApplySongAccompaniment = (formula: string, newKey: string, newVibe: VibeId) => {
+    setCustomState(null);
     setRawInput(formula);
     setKeyRoot(newKey);
     setVibe(newVibe);
-    setToastMessage(
+    setActiveChordIndex(0);
+    setActiveTab('studio');
+    showToast(
       lang === 'vi'
         ? `Đã nạp chuỗi hợp âm ${formula} (Tone ${newKey}) lên Studio!`
         : `Loaded progression ${formula} (Key ${newKey}) into Studio!`
     );
-    setTimeout(() => setToastMessage(null), 3000);
   };
 
   return (
@@ -544,6 +571,7 @@ export const App: React.FC = () => {
         onToggleLang={setLang}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        onSetTheme={setTheme}
         theoryDepth={theoryDepth}
         onToggleTheoryDepth={handleToggleTheoryDepth}
         onExportMidi={handleExportMidi}
@@ -804,15 +832,6 @@ export const App: React.FC = () => {
             </Suspense>
           )}
         </main>
-
-        {/* Modal: Focus Music Architect Modal */}
-        <FocusMusicModal
-          isOpen={isFocusModalOpen}
-          onClose={() => setIsFocusModalOpen(false)}
-          keyRoot={keyRoot}
-          progressionChordsStr={progressionChordsStr}
-          lang={lang}
-        />
 
         {/* Modal: Audio & Melody Song Analyzer Modal */}
         <SongChordAnalyzerModal

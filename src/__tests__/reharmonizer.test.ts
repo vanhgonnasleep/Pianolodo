@@ -32,4 +32,17 @@ describe('Vibe Reharmonization Engine', () => {
     // Borrowed minor iv (Fm in C major) must stay Minor (Fm7), NOT Major Fadd9!
     expect(symbols[3].startsWith('Fm')).toBe(true);
   });
+
+  it('reharmonizes Minor Keys (Am) accurately without empty transposed roots or turning VII into m7b5', () => {
+    const state = buildProgressionState('1 - 6 - 7 - 1', 'pop-ballad', 2, 'Am');
+    const symbols = state.reharmonizedChords.map((c) => c.symbol);
+
+    // None of the chords may start with empty root or bare slash
+    expect(symbols.every((s) => /^[A-G]/.test(s))).toBe(true);
+    // Degree 1 in Am must be Minor (Am...)
+    expect(symbols[0].startsWith('Am')).toBe(true);
+    // Degree 7 in Am (G Major VII) must NOT become Gm7b5, and must remain Major (e.g. Gmaj9 / Gadd9)!
+    expect(symbols.some((s) => s === 'Gm7b5')).toBe(false);
+    expect(symbols.some((s) => /^G($|maj|add|6|7|9)/.test(s))).toBe(true);
+  });
 });

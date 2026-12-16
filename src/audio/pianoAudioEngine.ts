@@ -274,16 +274,17 @@ class PianoAudioEngine {
       const allNotes = [...lhNotes, ...rhNotes];
 
       const playTime = Tone.now() + accumulatedTime;
+      const chordRingSec = Math.max(0.25, durationSeconds * 0.92);
 
       if (groove === 'block') {
-        synth.triggerAttackRelease(allNotes, `${chord.beats}n`, playTime);
+        synth.triggerAttackRelease(allNotes, chordRingSec, playTime);
       } else if (groove === 'ballad-arpeggio') {
-        synth.triggerAttackRelease(lhNotes, `${chord.beats}n`, playTime);
+        synth.triggerAttackRelease(lhNotes, chordRingSec, playTime);
         rhNotes.forEach((n, idx) => {
           synth.triggerAttackRelease(n, '4n', playTime + 0.15 * (idx + 1));
         });
       } else if (groove === 'rnb-pulse') {
-        synth.triggerAttackRelease(lhNotes, `${chord.beats}n`, playTime);
+        synth.triggerAttackRelease(lhNotes, chordRingSec, playTime);
         synth.triggerAttackRelease(rhNotes, '8n', playTime);
         if (durationSeconds > 0.8) {
           synth.triggerAttackRelease(rhNotes, '8n', playTime + durationSeconds * 0.4);
@@ -298,7 +299,7 @@ class PianoAudioEngine {
           synth.triggerAttackRelease(rhNotes, '8n', playTime + durationSeconds * 0.7);
         }
       } else if (groove === 'dilla-swing') {
-        synth.triggerAttackRelease(lhNotes, `${chord.beats}n`, playTime);
+        synth.triggerAttackRelease(lhNotes, chordRingSec, playTime);
         synth.triggerAttackRelease(rhNotes, '8n', playTime + 0.04);
         if (durationSeconds > 0.7) {
           synth.triggerAttackRelease(rhNotes, '16n', playTime + durationSeconds * 0.36);
@@ -313,7 +314,7 @@ class PianoAudioEngine {
           synth.triggerAttackRelease(rhNotes, '8n', playTime + durationSeconds * 0.75);
         }
       } else if (groove === 'cinematic-wave') {
-        synth.triggerAttackRelease(lhNotes, `${chord.beats}n`, playTime);
+        synth.triggerAttackRelease(lhNotes, chordRingSec, playTime);
         allNotes.forEach((n, idx) => {
           synth.triggerAttackRelease(n, '2n', playTime + 0.09 * (idx + 1));
         });

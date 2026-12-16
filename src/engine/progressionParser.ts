@@ -103,11 +103,15 @@ export function parseProgressionInput(
 } {
   const cleaned = rawInput.trim();
   if (!cleaned) {
+    const isMinorEmpty = preferredKeyRoot.endsWith('m');
+    const cleanTonicEmpty = isMinorEmpty ? preferredKeyRoot.slice(0, -1) : preferredKeyRoot;
     return {
       keyRoot: preferredKeyRoot,
-      keyMode: 'major',
+      keyMode: isMinorEmpty ? 'minor' : 'major',
       items: [],
-      scaleNotes: [...Key.majorKey(preferredKeyRoot).scale],
+      scaleNotes: isMinorEmpty
+        ? [...Key.minorKey(cleanTonicEmpty).natural.scale]
+        : [...Key.majorKey(cleanTonicEmpty).scale],
     };
   }
 
@@ -291,13 +295,19 @@ export function parseProgressionInput(
         const targetDeg = ROMAN_NUMERALS_MAJOR[secDomIdx];
         roman = `V/${targetDeg}`;
       } else {
-        const semi = (Note.midi(`${ch.root}4`)! - Note.midi(`${tonic}4`)! + 12) % 12;
-        if (semi === 1) roman = 'bII';
-        else if (semi === 3) roman = 'bIII';
-        else if (semi === 6) roman = '#IV';
-        else if (semi === 8) roman = 'bVI';
-        else if (semi === 10) roman = 'bVII';
-        else roman = ch.mainSymbol;
+        const rootMidi = Note.midi(`${ch.root}4`);
+        const tonicMidi = Note.midi(`${tonic}4`);
+        if (rootMidi !== null && tonicMidi !== null) {
+          const semi = (rootMidi - tonicMidi + 12) % 12;
+          if (semi === 1) roman = 'bII';
+          else if (semi === 3) roman = 'bIII';
+          else if (semi === 6) roman = '#IV';
+          else if (semi === 8) roman = 'bVI';
+          else if (semi === 10) roman = 'bVII';
+          else roman = ch.mainSymbol;
+        } else {
+          roman = ch.mainSymbol;
+        }
       }
     }
 

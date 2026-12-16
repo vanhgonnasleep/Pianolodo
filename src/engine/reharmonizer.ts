@@ -4,8 +4,33 @@ import { VIBE_PROFILES } from '../data/curriculum';
 import { parseProgressionInput } from './progressionParser';
 import { voiceChordSequence } from './voiceLeadingSolver';
 
-function getVibeExtensionForDegree(degree: number, vibe: VibeId): { extension: string; ruleId: string } {
+function getVibeExtensionForDegree(
+  degree: number,
+  vibe: VibeId,
+  keyMode: 'major' | 'minor' = 'major'
+): { extension: string; ruleId: string } {
   const profile = VIBE_PROFILES[vibe] || VIBE_PROFILES['pop-ballad'];
+
+  if (keyMode === 'minor') {
+    switch (degree) {
+      case 1:
+        return { extension: profile.preferredMinorVI, ruleId: 'ext-min9' };
+      case 2:
+        return { extension: 'm7b5', ruleId: 'ext-min9' };
+      case 3:
+        return { extension: profile.preferredMajorI, ruleId: 'ext-maj9' };
+      case 4:
+        return { extension: profile.preferredMinorII, ruleId: 'ext-min9' };
+      case 5:
+        return { extension: profile.preferredDomV, ruleId: 'ext-dom13sus4' };
+      case 6:
+        return { extension: profile.preferredMajorIV, ruleId: 'ext-maj9' };
+      case 7:
+        return { extension: profile.preferredMajorIV, ruleId: 'ext-maj9' };
+      default:
+        return { extension: '', ruleId: 'ext-min9' };
+    }
+  }
 
   switch (degree) {
     case 1:
@@ -37,6 +62,7 @@ export function buildProgressionState(
   const parsed = parseProgressionInput(rawInput, preferredKeyRoot);
   const keyRoot = parsed.keyRoot;
   const keyMode = parsed.keyMode;
+  const tonicNote = keyRoot.endsWith('m') ? keyRoot.slice(0, -1) : keyRoot;
   const scaleNotes = parsed.scaleNotes;
 
   // 1. Original Basic Chords
@@ -62,7 +88,7 @@ export function buildProgressionState(
   }
 
   const upgradedPrimaries: IntermediateChord[] = parsed.items.map((item) => {
-    const { extension, ruleId } = getVibeExtensionForDegree(item.degreeNumber, vibe);
+    const { extension, ruleId } = getVibeExtensionForDegree(item.degreeNumber, vibe, keyMode);
     let upgradedSymbol = item.symbol;
     const baseSym = item.symbol.split('/')[0];
     const slashSuffix = item.bass ? `/${item.bass}` : '';
@@ -113,7 +139,7 @@ export function buildProgressionState(
       if (ch.degreeNumber === 5) {
         // Option to add Tritone Sub Db7#11 or rich 13b9
         if (vibe === 'jazz-bossa') {
-          const bII = Note.transpose(keyRoot, '2m');
+          const bII = Note.transpose(tonicNote, '2m');
           ch.symbol = `${bII}7#11`;
           ch.romanDegree = 'bII7#11';
           ch.ruleId = 'tritone-sub-bii7';
@@ -137,8 +163,8 @@ export function buildProgressionState(
         curr.beats = 2;
         if (vibe === 'pop-ballad') {
           // Slash Walkdown: V/7 (e.g. G/B)
-          const domRoot = Note.transpose(keyRoot, '5P');
-          const bassNote = Note.transpose(keyRoot, '7M');
+          const domRoot = Note.transpose(tonicNote, '5P');
+          const bassNote = Note.transpose(tonicNote, keyMode === 'minor' ? '7m' : '7M');
           finalSequence.push({
             symbol: `${domRoot}/${bassNote}`,
             originalSymbol: `${domRoot}/${bassNote}`,
@@ -196,7 +222,7 @@ export function buildProgressionState(
       // Rule: Spice Level 3 Jazz Tritone sub before I
       else if (spiceLevel === 3 && next.degreeNumber === 1 && curr.degreeNumber === 5) {
         curr.beats = 2;
-        const bII = Note.transpose(keyRoot, '2m');
+        const bII = Note.transpose(tonicNote, '2m');
         finalSequence.push({
           symbol: `${bII}7#11`,
           originalSymbol: `${bII}7`,

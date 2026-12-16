@@ -210,7 +210,13 @@ function generateCandidateVoicings(
   topology: VoicingTopology = 'ergonomic-split'
 ): number[][] {
   const candidates: number[][] = [];
-  const basePcs = pcs.map((p) => ((Note.midi(`${p}4`)! % 12) + 12) % 12);
+  const basePcs = pcs
+    .map((p) => Note.midi(`${p}4`))
+    .filter((m): m is number => m !== null)
+    .map((m) => ((m % 12) + 12) % 12);
+  if (basePcs.length === 0) {
+    return [[60, 64, 67]];
+  }
   const n = basePcs.length;
 
   for (let rot = 0; rot < n; rot++) {

@@ -38,7 +38,7 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
   const [activeMidis, setActiveMidis] = useState<number[]>([]);
   const [detectedChord, setDetectedChord] = useState<DetectedChordResult | null>(null);
 
-  const heldKeysRef = useRef<Set<string>>(new Set());
+  const heldKeysRef = useRef<Map<string, number>>(new Map());
   const activeMidisRef = useRef<Set<number>>(new Set());
   const sustainedMidisRef = useRef<Set<number>>(new Set());
   const isSustainActiveRef = useRef<boolean>(false);
@@ -69,7 +69,7 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
       if (effectiveMidi < 21 || effectiveMidi > 108) return;
 
       if (!heldKeysRef.current.has(code)) {
-        heldKeysRef.current.add(code);
+        heldKeysRef.current.set(code, effectiveMidi);
         activeMidisRef.current.add(effectiveMidi);
         triggerNoteOn(effectiveMidi);
         updateActiveMidis();
@@ -80,10 +80,11 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
 
   const releaseKey = useCallback(
     (code: string) => {
+      const triggeredMidi = heldKeysRef.current.get(code);
       const baseMidi = KEY_TO_BASE_MIDI[code];
-      if (baseMidi === undefined) return;
+      if (triggeredMidi === undefined && baseMidi === undefined) return;
 
-      const effectiveMidi = baseMidi + octaveShiftRef.current * 12;
+      const effectiveMidi = triggeredMidi ?? (baseMidi + octaveShiftRef.current * 12);
       heldKeysRef.current.delete(code);
       activeMidisRef.current.delete(effectiveMidi);
 
@@ -107,6 +108,11 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
     if (!enabled) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Never hijack browser shortcuts (Ctrl+C, Ctrl+A, Ctrl+F, Cmd+R, Alt+H...)
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
       // Ignore if typing in text input or interactive element
       if (
         e.target instanceof HTMLInputElement ||
@@ -167,14 +173,21 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
       }
     };
 
+    const handleWindowBlur = () => {
+      setIsSustainActive(false);
+      clearNotes();
+    };
+
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [enabled, triggerKey, releaseKey, updateActiveMidis]);
+  }, [enabled, triggerKey, releaseKey, updateActiveMidis, clearNotes]);
 
   return {
     octaveShift,

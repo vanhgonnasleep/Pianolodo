@@ -108,28 +108,6 @@ export const SongChordAnalyzerModal: React.FC<SongChordAnalyzerModalProps> = ({
   const speechRecRef = useRef<{ stop: () => void } | null>(null);
   const liveSpeechTextRef = useRef<string>('');
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        handleCloseModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  });
-
-  useEffect(() => {
-    return () => {
-      if (mediaObjectUrl) {
-        URL.revokeObjectURL(mediaObjectUrl);
-      }
-      activeSessionRef.current?.cancel();
-      speechRecRef.current?.stop();
-    };
-  }, [mediaObjectUrl]);
-
-  if (!isOpen) return null;
-
   const handleCloseModal = () => {
     pianoAudioEngine.stopPlayback();
     activeSessionRef.current?.cancel();
@@ -139,6 +117,36 @@ export const SongChordAnalyzerModal: React.FC<SongChordAnalyzerModalProps> = ({
     setIsCapturingLive(false);
     onClose();
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleCloseModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
+  // Revoke object URL whenever replaced or unmounted
+  useEffect(() => {
+    return () => {
+      if (mediaObjectUrl) {
+        URL.revokeObjectURL(mediaObjectUrl);
+      }
+    };
+  }, [mediaObjectUrl]);
+
+  // Cancel active capture/speech sessions ONLY on unmount
+  useEffect(() => {
+    return () => {
+      activeSessionRef.current?.cancel();
+      speechRecRef.current?.stop();
+    };
+  }, []);
+
+  if (!isOpen) return null;
 
   const populateResult = (result: SongAnalysisResult, label: string) => {
     // If the live session produced a playable WAV Blob, attach it to the Slow-Mo Media Player!

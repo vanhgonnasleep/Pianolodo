@@ -51,6 +51,7 @@ interface ClarionTopNavProps {
   onToggleMobileMenu?: () => void;
   theme?: 'light' | 'dark';
   onToggleTheme?: () => void;
+  onSetTheme?: (theme: 'light' | 'dark') => void;
   theoryDepth?: 'beginner' | 'pro';
   onToggleTheoryDepth?: () => void;
   onExportMidi?: () => void;
@@ -82,6 +83,7 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
   onToggleLang,
   theme = 'dark',
   onToggleTheme,
+  onSetTheme,
   onOpenSongAnalyzer,
   savedSongs = [],
   onLoadSavedSong,
@@ -101,7 +103,8 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
   }, []);
 
   return (
-    <header className="h-14 sticky top-0 z-40 bg-[#F8F7F4]/90 dark:bg-[#0B0D14]/85 backdrop-blur-2xl border-b border-black/[0.07] dark:border-white/[0.08] px-3 md:px-6 flex items-center justify-between gap-2 select-none transition-colors">
+    <header className="sticky top-0 z-40 bg-[#F8F7F4]/92 dark:bg-[#0B0D14]/88 backdrop-blur-2xl border-b border-black/[0.07] dark:border-white/[0.08] select-none transition-colors">
+      <div className="h-14 px-3 md:px-6 flex items-center justify-between gap-2">
       {/* 1. LEFT: Brand Mark + Ultra-Clean 4-Item Segmented Navigation */}
       <div className="flex items-center gap-3 md:gap-5 shrink-0">
         <button
@@ -371,36 +374,43 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
         </button>
       </div>
 
-      {/* 3. RIGHT: Theme + Clean Play / Stop Hardware Button */}
+      {/* 3. RIGHT: Unmistakable 2-State Segmented Light/Dark Switch + Play/Stop */}
       <div className="flex items-center gap-2 shrink-0">
-        {onToggleTheme && (
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label="Toggle theme"
-            title={
-              theme === 'dark'
-                ? lang === 'vi'
-                  ? 'Chuyển sang giao diện Sáng'
-                  : 'Switch to Light Mode'
-                : lang === 'vi'
-                ? 'Chuyển sang giao diện Tối'
-                : 'Switch to Dark Mode'
-            }
-            className="pressable h-8 px-2.5 rounded-lg border border-black/[0.08] dark:border-white/[0.09] bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] flex items-center gap-1.5 text-xs font-semibold text-[#18181B] dark:text-[#FAFAFA] transition"
+        {(onToggleTheme || onSetTheme) && (
+          <div
+            role="group"
+            aria-label={lang === 'vi' ? 'Chế độ giao diện Sáng Tối' : 'Theme Appearance'}
+            className="flex items-center h-8 p-0.5 rounded-lg bg-black/[0.05] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.09]"
           >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden xl:inline">{lang === 'vi' ? 'Sáng' : 'Light'}</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5 text-indigo-600" />
-                <span className="hidden xl:inline">{lang === 'vi' ? 'Tối' : 'Dark'}</span>
-              </>
-            )}
-          </button>
+            <button
+              type="button"
+              onClick={() => (onSetTheme ? onSetTheme('light') : theme !== 'light' && onToggleTheme?.())}
+              aria-label={lang === 'vi' ? 'Giao diện Sáng' : 'Light Mode'}
+              aria-pressed={theme === 'light'}
+              className={`h-7 px-2 rounded-md flex items-center gap-1 text-[11px] font-bold transition ${
+                theme === 'light'
+                  ? 'bg-white text-[#18181B] shadow-xs'
+                  : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+              }`}
+            >
+              <Sun className={`w-3.5 h-3.5 ${theme === 'light' ? 'text-amber-500' : ''}`} />
+              <span className="hidden xl:inline">{lang === 'vi' ? 'Sáng' : 'Light'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => (onSetTheme ? onSetTheme('dark') : theme !== 'dark' && onToggleTheme?.())}
+              aria-label={lang === 'vi' ? 'Giao diện Tối' : 'Dark Mode'}
+              aria-pressed={theme === 'dark'}
+              className={`h-7 px-2 rounded-md flex items-center gap-1 text-[11px] font-bold transition ${
+                theme === 'dark'
+                  ? 'bg-[#1F2438] text-white shadow-xs'
+                  : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+              }`}
+            >
+              <Moon className={`w-3.5 h-3.5 ${theme === 'dark' ? 'text-indigo-300' : ''}`} />
+              <span className="hidden xl:inline">{lang === 'vi' ? 'Tối' : 'Dark'}</span>
+            </button>
+          </div>
         )}
 
         {isPlaying ? (
@@ -422,6 +432,98 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
             <span>{lang === 'vi' ? 'Phát' : 'Play'}</span>
           </button>
         )}
+      </div>
+      </div>
+
+      {/* Compact Responsive Transport Strip for Mobile & Tablet (< lg) */}
+      <div className="flex lg:hidden items-center justify-between gap-2 px-3 py-1.5 border-t border-black/[0.06] dark:border-white/[0.06] overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onKeyChange && (
+            <select
+              value={keyRoot}
+              onChange={(e) => onKeyChange(e.target.value)}
+              aria-label="Key Mobile"
+              className="h-7 bg-black/[0.04] dark:bg-white/[0.05] rounded-md border border-black/[0.07] dark:border-white/[0.08] px-1.5 font-mono font-bold text-[11px] text-[#18181B] dark:text-[#FAFAFA]"
+            >
+              <optgroup label="Major" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
+                {MAJOR_KEYS.map((k) => (
+                  <option key={k} value={k} className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
+                    {k} Maj
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Minor" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
+                {MINOR_KEYS.map((k) => (
+                  <option key={k} value={k} className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">
+                    {k}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          )}
+          <select
+            value={groove}
+            onChange={(e) => onGrooveChange(e.target.value as GroovePatternId)}
+            aria-label="Groove Mobile"
+            className="h-7 bg-black/[0.04] dark:bg-white/[0.05] rounded-md border border-black/[0.07] dark:border-white/[0.08] px-2 text-[11px] font-medium text-[#18181B] dark:text-[#E4E4E7]"
+          >
+            <option value="ballad-arpeggio" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Ballad</option>
+            <option value="block" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Block</option>
+            <option value="rnb-pulse" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">R&B</option>
+            <option value="bossa-nova" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Bossa</option>
+            <option value="dilla-swing" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Dilla</option>
+            <option value="gospel-walk" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Gospel</option>
+            <option value="cinematic-wave" className="bg-white text-[#18181B] dark:bg-[#141722] dark:text-white">Cinema</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center h-7 bg-black/[0.04] dark:bg-white/[0.05] rounded-md border border-black/[0.07] dark:border-white/[0.08] px-1">
+            <button
+              type="button"
+              onClick={() => onBpmChange(Math.max(50, bpm - 5))}
+              className="px-1 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA]"
+            >
+              −
+            </button>
+            <span className="px-1 font-mono font-bold text-[11px] text-amber-600 dark:text-amber-400">
+              {bpm}
+            </span>
+            <button
+              type="button"
+              onClick={() => onBpmChange(Math.min(160, bpm + 5))}
+              className="px-1 text-xs font-mono text-[#71717A] dark:text-[#A1A1AA]"
+            >
+              +
+            </button>
+          </div>
+          {onToggleMetronome && (
+            <button
+              type="button"
+              onClick={onToggleMetronome}
+              title="Metronome Click"
+              className={`w-7 h-7 rounded-md flex items-center justify-center border ${
+                isMetronomeOn
+                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A]'
+              }`}
+            >
+              <Timer className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleLoop}
+            title="Loop"
+            className={`w-7 h-7 rounded-md flex items-center justify-center border ${
+              isLooping
+                ? 'bg-amber-500/20 border-amber-500/50 text-amber-600 dark:text-amber-400'
+                : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.07] dark:border-white/[0.08] text-[#71717A]'
+            }`}
+          >
+            <Repeat className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </header>
   );

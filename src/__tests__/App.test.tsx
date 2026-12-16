@@ -105,19 +105,25 @@ describe('Piano Harmony Coach UI Integration', () => {
     expect(ab4Key).toBeTruthy();
   });
 
-  it('toggles Light and Dark appearance cleanly on html root (.dark class & data-theme)', () => {
+  it('switches Light and Dark appearance cleanly via segmented Sáng / Tối buttons', () => {
     window.localStorage.removeItem('pianolodo_theme');
     render(<App />);
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    const lightBtn = screen.getByRole('button', { name: /Giao diện Sáng|Light Mode/i });
+    const darkBtn = screen.getByRole('button', { name: /Giao diện Tối|Dark Mode/i });
 
-    const toggleBtn = screen.getByRole('button', { name: /Toggle theme/i });
-    fireEvent.click(toggleBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(darkBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(lightBtn.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(lightBtn);
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(lightBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(darkBtn.getAttribute('aria-pressed')).toBe('false');
 
-    fireEvent.click(toggleBtn);
+    fireEvent.click(darkBtn);
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(darkBtn.getAttribute('aria-pressed')).toBe('true');
   });
 });
