@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { InstrumentToneType } from '../audio/pianoAudioEngine';
-import { GroovePatternId, Language } from '../types/harmony';
-import { NavTabId, SavedSongBookmark } from './ClarionSidebar';
+import { GroovePatternId, Language, NavTabId, SavedSongBookmark } from '../types/harmony';
 import {
   Play,
   Square,

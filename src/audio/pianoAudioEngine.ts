@@ -3,7 +3,31 @@ import { GroovePatternId, VoicedChord } from '../types/harmony';
 
 export type InstrumentToneType = 'grand-piano' | 'warm-rhodes';
 
+const SALAMANDER_SAMPLE_URLS: Record<string, string> = {
+  A1: 'A1.mp3',
+  C2: 'C2.mp3',
+  'D#2': 'Ds2.mp3',
+  'F#2': 'Fs2.mp3',
+  A2: 'A2.mp3',
+  C3: 'C3.mp3',
+  'D#3': 'Ds3.mp3',
+  'F#3': 'Fs3.mp3',
+  A3: 'A3.mp3',
+  C4: 'C4.mp3',
+  'D#4': 'Ds4.mp3',
+  'F#4': 'Fs4.mp3',
+  A4: 'A4.mp3',
+  C5: 'C5.mp3',
+  'F#5': 'Fs5.mp3',
+  C6: 'C6.mp3',
+};
+
+type PlayableInstrument = Tone.PolySynth | Tone.Sampler;
+
 class PianoAudioEngine {
+  private grandSampler: Tone.Sampler | null = null;
+  private samplerLoaded = false;
+  private reverb: Tone.Reverb | null = null;
   private synth: Tone.PolySynth | null = null;
   private rhodesSynth: Tone.PolySynth | null = null;
   private clickSynth: Tone.Synth | null = null;
@@ -38,7 +62,48 @@ class PianoAudioEngine {
       this.analyser = null;
     }
 
-    // Grand Piano Polyphonic Synthesizer
+    // Subtle Studio Room Reverb (adds natural Grand Piano acoustic decay)
+    try {
+      this.reverb = new Tone.Reverb({
+        decay: 1.6,
+        preDelay: 0.01,
+        wet: 0.16,
+      }).toDestination();
+    } catch {
+      this.reverb = null;
+    }
+
+    // Authentic Salamander Grand Piano Multi-Sampled Acoustic Engine (loads asynchronously, zero-latency fallback to synth)
+    try {
+      if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        const sampler = new Tone.Sampler({
+          urls: SALAMANDER_SAMPLE_URLS,
+          release: 1.4,
+          volume: -2,
+          baseUrl: 'https://tonejs.github.io/audio/salamander/',
+          onload: () => {
+            this.samplerLoaded = true;
+          },
+          onerror: () => {
+            this.samplerLoaded = false;
+          },
+        });
+        if (this.reverb) {
+          sampler.connect(this.reverb);
+        } else {
+          sampler.toDestination();
+        }
+        if (this.analyser) {
+          sampler.connect(this.analyser);
+        }
+        this.grandSampler = sampler;
+      }
+    } catch {
+      this.grandSampler = null;
+      this.samplerLoaded = false;
+    }
+
+    // Fallback Grand Piano Polyphonic Synthesizer (instant zero-latency / offline support)
     try {
       this.synth = new Tone.PolySynth(Tone.Synth, {
         oscillator: { type: 'triangle8' },
@@ -49,7 +114,12 @@ class PianoAudioEngine {
           release: 1.2,
         },
         volume: -4,
-      }).toDestination();
+      });
+      if (this.reverb) {
+        this.synth.connect(this.reverb);
+      } else {
+        this.synth.toDestination();
+      }
       if (this.analyser) {
         this.synth.connect(this.analyser);
       }
@@ -174,11 +244,17 @@ class PianoAudioEngine {
     }
   }
 
-  private getActiveSynth(): Tone.PolySynth | null {
-    if (!this.synth && !this.rhodesSynth) {
+  private getActiveSynth(): PlayableInstrument | null {
+    if (!this.synth && !this.rhodesSynth && !this.grandSampler) {
       this.initSynths();
     }
-    return this.currentInstrument === 'warm-rhodes' ? (this.rhodesSynth || this.synth) : (this.synth || this.rhodesSynth);
+    if (this.currentInstrument === 'warm-rhodes') {
+      return this.rhodesSynth || this.synth;
+    }
+    if (this.grandSampler && this.samplerLoaded) {
+      return this.grandSampler;
+    }
+    return this.synth || this.rhodesSynth;
   }
 
   public async playVoicedChord(chord: VoicedChord, groove: GroovePatternId = 'block'): Promise<void> {
@@ -366,6 +442,13 @@ class PianoAudioEngine {
       // Safe fallback for headless
     }
 
+    if (this.grandSampler) {
+      try {
+        this.grandSampler.releaseAll();
+      } catch {
+        // Safe fallback
+      }
+    }
     if (this.synth) {
       try {
         this.synth.releaseAll();

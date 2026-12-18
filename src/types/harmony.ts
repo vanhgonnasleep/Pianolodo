@@ -209,3 +209,15 @@ export interface HoverPreviewState {
   label?: string;
   targetIndex?: number;
 }
+
+export type NavTabId = 'studio' | 'practice' | 'curriculum' | 'focus' | 'presets' | 'midi';
+
+export interface SavedSongBookmark {
+  id: string;
+  title: string;
+  rawInput: string;
+  keyRoot: string;
+  vibe: VibeId;
+  bpm: number;
+  createdAt: number;
+}

@@ -555,6 +555,16 @@ export const SongChordAnalyzerModal: React.FC<SongChordAnalyzerModalProps> = ({
 
         {/* Modal Scrollable Body */}
         <div className="p-4 md:p-6 overflow-y-auto space-y-5">
+          {/* Honest Acoustic DSP Scope Tip */}
+          <div className="px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-[#CBD5E1] flex items-center gap-2">
+            <AlertCircle className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+            <span>
+              {lang === 'vi'
+                ? 'Độ chuẩn cao nhất với Piano, Guitar acoustic & Ballad ít trống; bản thu full-band hoặc EDM nhiều trống nên dùng ở mức tham khảo.'
+                : 'Best accuracy on Piano, Acoustic Guitar & light-drum Ballads; dense full-band or EDM mixes work best as harmonic reference.'}
+            </span>
+          </div>
+
           {/* 4-Way Input Method Segmented Control */}
           <div className="grid grid-cols-2 md:grid-cols-4 bg-[#15192C]/90 p-1.5 rounded-2xl border border-white/10 gap-1.5">
             <button

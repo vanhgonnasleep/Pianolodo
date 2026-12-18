@@ -3,8 +3,10 @@ import {
   BridgeCandidate,
   GroovePatternId,
   Language,
+  NavTabId,
   PresetProgression,
   ProgressionOption,
+  SavedSongBookmark,
   SpiceLevel,
   VibeId,
   VoicingTopology,
@@ -17,7 +19,6 @@ import { InstrumentToneType, pianoAudioEngine } from './audio/pianoAudioEngine';
 import { initWebMidi } from './audio/webMidiService';
 import { VIBE_PROFILES } from './data/curriculum';
 import { t } from './i18n/translations';
-import { NavTabId, SavedSongBookmark } from './components/ClarionSidebar';
 import { ClarionTopNav } from './components/ClarionTopNav';
 import { StudioHeroStage } from './components/StudioHeroStage';
 import { ChordTimeline } from './components/ChordTimeline';
