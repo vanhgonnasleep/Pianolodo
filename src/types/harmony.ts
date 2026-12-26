@@ -210,7 +210,27 @@ export interface HoverPreviewState {
   targetIndex?: number;
 }
 
-export type NavTabId = 'studio' | 'practice' | 'curriculum' | 'focus' | 'presets' | 'midi';
+export type NavTabId = 'studio' | 'play' | 'practice' | 'curriculum' | 'focus' | 'presets' | 'midi';
+
+export type PlayKeyboardLayout = 'two-hand-chords' | 'scale-jam' | 'full-3-octave';
+
+export interface RecordedNoteEvent {
+  midi: number;
+  timeSec: number;
+  durationSec: number;
+}
+
+export interface PlayAlongMelody {
+  id: string;
+  titleVi: string;
+  titleEn: string;
+  tagVi: string;
+  tagEn: string;
+  notes: Array<{
+    midi: number;
+    noteName: string;
+  }>;
+}
 
 export interface SavedSongBookmark {
   id: string;

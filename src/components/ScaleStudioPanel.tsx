@@ -8,7 +8,6 @@ import {
 } from '../types/harmony';
 import { SCALE_PROFILES } from '../engine/scaleEngine';
 import { pianoAudioEngine } from '../audio/pianoAudioEngine';
-import { SCALE_LOCK_LABELS } from '../hooks/useQwertyPiano';
 import {
   Play,
   Square,
@@ -32,8 +31,7 @@ interface ScaleStudioPanelProps {
   onToggleScaleOverlay: () => void;
   dimOutOfScale: boolean;
   onToggleDimOutOfScale: () => void;
-  isQwertyScaleLock: boolean;
-  onToggleQwertyScaleLock: () => void;
+  onOpenPlayStageScaleJam?: () => void;
   runnerActiveMidi: number | null;
   onRunnerMidiChange: (midi: number | null) => void;
   lang: Language;
@@ -51,8 +49,7 @@ export const ScaleStudioPanel: React.FC<ScaleStudioPanelProps> = ({
   onToggleScaleOverlay,
   dimOutOfScale,
   onToggleDimOutOfScale,
-  isQwertyScaleLock,
-  onToggleQwertyScaleLock,
+  onOpenPlayStageScaleJam,
   runnerActiveMidi,
   onRunnerMidiChange,
   lang,
@@ -177,22 +174,19 @@ export const ScaleStudioPanel: React.FC<ScaleStudioPanelProps> = ({
               </button>
             </div>
 
-            {/* Smart QWERTY Scale Lock (Hero Feature for Self-Taught Players!) */}
-            <button
-              type="button"
-              onClick={onToggleQwertyScaleLock}
-              aria-pressed={isQwertyScaleLock}
-              className={`pressable h-8 px-3 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition ${
-                isQwertyScaleLock
-                  ? 'bg-amber-500 text-black border-amber-400 shadow-sm'
-                  : 'bg-black/[0.04] dark:bg-white/[0.05] border-black/[0.08] dark:border-white/[0.09] text-[#18181B] dark:text-[#E4E4E7] hover:border-amber-500/50'
-              }`}
-            >
-              <Keyboard className="w-3.5 h-3.5" />
-              <span>
-                {lang === 'vi' ? 'Khóa phím A–;' : 'Lock Keys A–;'}
-              </span>
-            </button>
+            {/* Jump straight to Dedicated Play Stage with Scale-Jam Locked */}
+            {onOpenPlayStageScaleJam && (
+              <button
+                type="button"
+                onClick={onOpenPlayStageScaleJam}
+                className="pressable h-8 px-3 rounded-lg border bg-amber-500 hover:bg-amber-400 text-black border-amber-400 text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition"
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+                <span>
+                  {lang === 'vi' ? 'Gõ Phiêu Scale Này →' : 'Jam This Scale →'}
+                </span>
+              </button>
+            )}
 
             {/* Dim Out-of-Scale Keys Toggle */}
             <button
@@ -234,34 +228,6 @@ export const ScaleStudioPanel: React.FC<ScaleStudioPanelProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Smart QWERTY Scale Lock Active Helper Strip */}
-        {isQwertyScaleLock && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/12 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 font-semibold">
-              <Keyboard className="w-4 h-4 text-amber-500 shrink-0" />
-              <span>
-                {lang === 'vi'
-                  ? 'Đang khóa phím máy tính vào Scale — Bật Phát + Loop vòng hợp âm rồi gõ bừa hàng A–; là phiêu 100% đúng tông!'
-                  : 'QWERTY Scale Lock active — Loop the chord backing and play A–; freely with zero wrong notes!'}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 font-mono text-[10px]">
-              {SCALE_LOCK_LABELS.slice(0, Math.min(8, scaleState.qwertyLockMidis.length)).map((keyCap, idx) => {
-                const midi = scaleState.qwertyLockMidis[idx];
-                const info = scaleState.notesByMidi.get(midi);
-                return (
-                  <span
-                    key={keyCap}
-                    className="px-1.5 py-0.5 rounded bg-black/10 dark:bg-white/10 text-[#18181B] dark:text-white font-bold"
-                  >
-                    {keyCap}={info?.pitchClass || ''}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* Thumb-Under 1-Octave Interactive Fingering Strip */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1">

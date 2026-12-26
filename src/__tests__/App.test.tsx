@@ -127,7 +127,7 @@ describe('Piano Harmony Coach UI Integration', () => {
     expect(darkBtn.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('opens Scale & Licks tab, activates 88-key Scale overlay, switches mood to Blues, and toggles Smart QWERTY Scale Lock', () => {
+  it('opens Scale & Licks tab, switches mood to Blues, and jumps cleanly to Dedicated Play Stage (Đánh Đàn)', async () => {
     render(<App />);
     const scaleTabBtn = screen.getByRole('button', { name: /Thang Âm & Phiêu/i });
     fireEvent.click(scaleTabBtn);
@@ -141,10 +141,21 @@ describe('Piano Harmony Coach UI Integration', () => {
     expect(screen.getByText(/Lướt Mở Câu/i)).toBeTruthy();
     expect(screen.getByText(/Câu Luyến Nốt Tím/i)).toBeTruthy();
 
-    // Smart QWERTY Scale Lock toggle works
-    const lockBtn = screen.getByRole('button', { name: /Khóa phím A–;/i });
-    fireEvent.click(lockBtn);
-    expect(lockBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText(/Đang khóa phím máy tính vào Scale/i)).toBeTruthy();
+    // Jump straight from Scale Studio to Dedicated Play Stage with Scale Jam active
+    const jamBtn = screen.getByRole('button', { name: /Gõ Phiêu Scale Này/i });
+    fireEvent.click(jamBtn);
+
+    const anchorGauge = await screen.findByText(/Phím A = C4/i);
+    expect(anchorGauge).toBeTruthy();
+
+    // Explicit octave shift button updates A = C4 -> A = C5 synchronously
+    const octUpBtn = screen.getByRole('button', { name: /Tăng 1 quãng 8/i });
+    fireEvent.click(octUpBtn);
+    expect(screen.getByText(/Phím A = C5/i)).toBeTruthy();
+
+    // Reset button snaps back cleanly to C4
+    const resetBtn = screen.getByTitle(/Reset về C4/i);
+    fireEvent.click(resetBtn);
+    expect(screen.getByText(/Phím A = C4/i)).toBeTruthy();
   });
 });

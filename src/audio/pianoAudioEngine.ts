@@ -1,5 +1,5 @@
 import * as Tone from 'tone';
-import { GroovePatternId, VoicedChord } from '../types/harmony';
+import { GroovePatternId, RecordedNoteEvent, VoicedChord } from '../types/harmony';
 
 export type InstrumentToneType = 'grand-piano' | 'warm-rhodes';
 
@@ -259,10 +259,16 @@ class PianoAudioEngine {
     return this.synth || this.rhodesSynth;
   }
 
-  public async playVoicedChord(chord: VoicedChord, groove: GroovePatternId = 'block'): Promise<void> {
+  public async playVoicedChord(
+    chord: VoicedChord,
+    groove: GroovePatternId = 'block',
+    stopExisting: boolean = true
+  ): Promise<void> {
     try {
       await this.ensureAudioContext();
-      this.stopPlayback();
+      if (stopExisting) {
+        this.stopPlayback();
+      }
 
       const synth = this.getActiveSynth();
       if (!synth) return;
@@ -474,6 +480,24 @@ class PianoAudioEngine {
       }
     }, Math.round((totalEndSec + 0.08) * 1000));
     this.activeNoteSeqTimeoutIds.push(endId);
+  }
+
+  public async playRecordedEvents(
+    events: RecordedNoteEvent[],
+    onNoteStep?: (midi: number, stepIndex: number) => void,
+    onComplete?: () => void
+  ): Promise<void> {
+    if (events.length === 0) return;
+    await this.playNoteSequence(
+      events.map((e) => ({
+        midi: e.midi,
+        delaySec: e.timeSec,
+        durationSec: e.durationSec,
+      })),
+      onNoteStep,
+      onComplete,
+      1.0
+    );
   }
 
   public stopNoteSequence(): void {

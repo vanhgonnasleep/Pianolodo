@@ -19,6 +19,7 @@ import {
   Trash2,
   Globe,
   Music2,
+  Keyboard,
 } from 'lucide-react';
 
 const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -131,6 +132,19 @@ export const ClarionTopNav: React.FC<ClarionTopNavProps> = ({
             }`}
           >
             Studio
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab?.('play')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
+              currentTab === 'play'
+                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40'
+                : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+            }`}
+          >
+            <Keyboard className="w-3.5 h-3.5 hidden sm:inline" />
+            <span>{lang === 'vi' ? 'Đánh Đàn' : 'Play'}</span>
           </button>
 
           <button

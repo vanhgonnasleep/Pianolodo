@@ -4,6 +4,7 @@ import {
   GroovePatternId,
   Language,
   NavTabId,
+  PlayKeyboardLayout,
   PresetProgression,
   ProgressionOption,
   SavedSongBookmark,
@@ -33,13 +34,13 @@ import { CircleOfFifths } from './components/CircleOfFifths';
 import { ScaleStudioPanel } from './components/ScaleStudioPanel';
 import { SongChordAnalyzerModal } from './components/SongChordAnalyzerModal';
 import { useHoverPreview } from './hooks/useHoverPreview';
-import { SCALE_LOCK_LABELS, useQwertyPiano } from './hooks/useQwertyPiano';
 import { downloadMidiFile } from './engine/midiExporter';
 import { serializeStudioStateToUrl, parseStudioStateFromUrl } from './engine/urlStateSync';
 import { Check, Wand2, Compass, Sparkles, Music, Volume2, Layers } from 'lucide-react';
 import { Note } from '@tonaljs/tonal';
 
 // Code-split Lazy Secondary Views for Optimized Bundle Size
+const PlayStageView = lazy(() => import('./components/PlayStageView'));
 const CurriculumView = lazy(() => import('./components/CurriculumView'));
 const PresetsView = lazy(() => import('./components/PresetsView'));
 const FocusMusicView = lazy(() => import('./components/FocusMusicView'));
@@ -77,11 +78,11 @@ export const App: React.FC = () => {
   const [theoryDepth, setTheoryDepth] = useState<'beginner' | 'pro'>('pro');
   const [activeChordIndex, setActiveChordIndex] = useState<number>(0);
   const [studioDockTab, setStudioDockTab] = useState<'sheet' | 'scale' | 'cadence' | 'compass' | 'ai'>('sheet');
+  const [playInitialLayout, setPlayInitialLayout] = useState<PlayKeyboardLayout>('two-hand-chords');
   const [isScaleOverlayOn, setIsScaleOverlayOn] = useState<boolean>(false);
   const [scaleMoodId, setScaleMoodId] = useState<ScaleMoodId>('major-pentatonic');
   const [scaleMatchMode, setScaleMatchMode] = useState<'key' | 'chord'>('key');
   const [dimOutOfScale, setDimOutOfScale] = useState<boolean>(false);
-  const [isQwertyScaleLock, setIsQwertyScaleLock] = useState<boolean>(false);
   const [runnerActiveMidi, setRunnerActiveMidi] = useState<number | null>(null);
   const [isMetronomeOn, setIsMetronomeOn] = useState<boolean>(false);
   const [midiLiveMidis, setMidiLiveMidis] = useState<number[]>([]);
@@ -151,18 +152,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // QWERTY Computer Keyboard Live Play & Reverse Chord Detector
-  // (Scale lock midis are synced via ref below once progression & scale state are computed)
-  const [qwertyScaleLockMidis, setQwertyScaleLockMidis] = useState<number[] | null>(null);
-  const {
-    activeMidis: qwertyMidis,
-    detectedChord,
-  } = useQwertyPiano({
-    enabled: true,
-    scaleLockMidis: isQwertyScaleLock ? qwertyScaleLockMidis : null,
-  });
-
-  // Hover Preview & Live Audition State
+  // Hover Preview & Live Audition State (QWERTY playing lives exclusively in the dedicated Play Stage tab!)
   const {
     previewState,
     hoverScrubEnabled,
@@ -241,10 +231,7 @@ export const App: React.FC = () => {
     );
   }, []);
 
-  const combinedLiveMidis = useMemo(
-    () => Array.from(new Set([...qwertyMidis, ...midiLiveMidis])),
-    [qwertyMidis, midiLiveMidis]
-  );
+  const combinedLiveMidis = useMemo(() => [...midiLiveMidis], [midiLiveMidis]);
 
   const handleToggleMetronome = () => {
     setIsMetronomeOn((prev) => {
@@ -482,12 +469,17 @@ export const App: React.FC = () => {
   const handleAppendDetectedChord = (chordSymbol: string) => {
     const nextInput = rawInput.trim() ? `${rawInput.trim()} - ${chordSymbol}` : chordSymbol;
     handleInputChange(nextInput);
+    showToast(
+      lang === 'vi'
+        ? `Đã thêm hợp âm ${chordSymbol} sang Studio!`
+        : `Added ${chordSymbol} to Studio!`
+    );
   };
 
-  // Keyboard Shortcuts (Space: Play/Stop, ArrowLeft/Right: Step chords, Alt+H: Scrub)
+  // Studio Keyboard Shortcuts (Only active in Theory Studio; yields Space & Keys cleanly to Play Stage!)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isSongAnalyzerOpen) return;
+      if (isSongAnalyzerOpen || activeTab === 'play') return;
       if (
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
@@ -529,7 +521,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSongAnalyzerOpen, isPlaying, handleStop, handlePlayReharmonized, progressionState.reharmonizedChords, toggleHoverScrub]);
+  }, [activeTab, isSongAnalyzerOpen, isPlaying, handleStop, handlePlayReharmonized, progressionState.reharmonizedChords, toggleHoverScrub]);
 
   const activeChord = progressionState.reharmonizedChords[activeChordIndex] || null;
   const progressionChordsStr = progressionState.reharmonizedChords.map((c) => c.symbol).join(' - ');
@@ -550,28 +542,10 @@ export const App: React.FC = () => {
     [effectiveScaleRoot, effectiveScaleMood, activeChord, bpm]
   );
 
-  useEffect(() => {
-    setQwertyScaleLockMidis(computedScaleState.qwertyLockMidis);
-  }, [computedScaleState.qwertyLockMidis]);
-
-  const qwertyLabelsByMidi = useMemo(() => {
-    if (!isQwertyScaleLock) return undefined;
-    const map = new Map<number, string>();
-    computedScaleState.qwertyLockMidis.forEach((midi, idx) => {
-      const cap = SCALE_LOCK_LABELS[idx];
-      if (cap) map.set(midi, cap);
-    });
-    return map;
-  }, [isQwertyScaleLock, computedScaleState.qwertyLockMidis]);
-
-  const handleToggleQwertyScaleLock = () => {
-    setIsQwertyScaleLock((prev) => {
-      const next = !prev;
-      if (next && !isScaleOverlayOn) {
-        setIsScaleOverlayOn(true);
-      }
-      return next;
-    });
+  const handleOpenPlayStageScaleJam = () => {
+    setScaleMoodId(effectiveScaleMood);
+    setPlayInitialLayout('scale-jam');
+    setActiveTab('play');
   };
 
   const handleApplySongAccompaniment = (formula: string, newKey: string, newVibe: VibeId) => {
@@ -663,8 +637,6 @@ export const App: React.FC = () => {
               onVoicingTopologyChange={handleVoicingTopologyChange}
               onSelectPreset={handleSelectPreset}
               onOpenSongAnalyzer={() => setIsSongAnalyzerOpen(true)}
-              detectedChord={detectedChord}
-              onAppendDetectedChord={handleAppendDetectedChord}
               lang={lang}
             />
 
@@ -709,7 +681,6 @@ export const App: React.FC = () => {
                 notesByMidi: computedScaleState.notesByMidi,
                 dimOutOfScale,
                 activeRunnerMidi: runnerActiveMidi,
-                qwertyLabelsByMidi,
               }}
               onToggleScaleOverlay={() => setIsScaleOverlayOn((prev) => !prev)}
             />
@@ -834,8 +805,7 @@ export const App: React.FC = () => {
                   onToggleScaleOverlay={() => setIsScaleOverlayOn((prev) => !prev)}
                   dimOutOfScale={dimOutOfScale}
                   onToggleDimOutOfScale={() => setDimOutOfScale((prev) => !prev)}
-                  isQwertyScaleLock={isQwertyScaleLock}
-                  onToggleQwertyScaleLock={handleToggleQwertyScaleLock}
+                  onOpenPlayStageScaleJam={handleOpenPlayStageScaleJam}
                   runnerActiveMidi={runnerActiveMidi}
                   onRunnerMidiChange={setRunnerActiveMidi}
                   lang={lang}
@@ -877,6 +847,30 @@ export const App: React.FC = () => {
             </div>
           </div>
         )}
+
+          {/* TAB 1B: DEDICATED QWERTY PIANO PLAY STAGE ("THÚ TIÊU KHIỂN" SESSION!) */}
+          {activeTab === 'play' && (
+            <Suspense fallback={<div className="p-12 text-center text-sm text-[#78716C] dark:text-[#A8A29E]">Loading Play Stage...</div>}>
+              <PlayStageView
+                studioChords={progressionState.reharmonizedChords}
+                keyRoot={keyRoot}
+                vibe={vibe}
+                bpm={bpm}
+                groove={groove}
+                instrumentTone={instrumentTone}
+                onInstrumentChange={handleInstrumentChange}
+                isBackingPlaying={isPlaying}
+                onStartBacking={handlePlayReharmonized}
+                onStopBacking={handleStop}
+                scaleMoodId={scaleMoodId}
+                onChangeScaleMood={setScaleMoodId}
+                midiLiveMidis={midiLiveMidis}
+                onSendChordToStudio={handleAppendDetectedChord}
+                lang={lang}
+                initialLayout={playInitialLayout}
+              />
+            </Suspense>
+          )}
 
           {/* TAB 2: PRACTICE GYM & EAR TRAINING */}
           {activeTab === 'practice' && (
@@ -952,7 +946,9 @@ export const App: React.FC = () => {
         <footer className="relative z-10 mt-auto py-3 px-6 border-t border-black/[0.06] dark:border-white/[0.06] text-[11px] text-[#71717A] dark:text-[#71717A] flex items-center justify-between">
           <span className="font-mono">Pianolodo</span>
           <span className="font-mono hidden sm:inline">
-            Space: Play/Stop · A–K: Play Piano · ←/→: Step Chord
+            {activeTab === 'play'
+              ? '1–6: Đệm hợp âm · A–\': Tay phải · Z–M: Trầm · [ / ]: Đổi quãng · Space: Pedal'
+              : 'Space: Play/Stop · ←/→: Step Chord · Gõ phím chơi đàn tại tab "Đánh Đàn"'}
           </span>
         </footer>
     </div>
