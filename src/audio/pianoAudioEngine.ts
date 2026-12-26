@@ -36,6 +36,8 @@ class PianoAudioEngine {
   private isInitialized = false;
   private activeSequenceId: number | null = null;
   private activeTimeoutIds: number[] = [];
+  private activeNoteSequenceId: number | null = null;
+  private activeNoteSeqTimeoutIds: number[] = [];
   private metronomeEnabled = false;
   private standaloneMetronomeId: number | null = null;
   private standaloneBeatCounter = 0;
@@ -425,10 +427,66 @@ class PianoAudioEngine {
     this.activeTimeoutIds.push(completeTimeoutId);
   }
 
+  public async playNoteSequence(
+    notes: Array<{ midi: number; delaySec: number; durationSec: number }>,
+    onNoteStep?: (midi: number, stepIndex: number) => void,
+    onComplete?: () => void,
+    speedFactor: number = 1.0
+  ): Promise<void> {
+    if (notes.length === 0) return;
+    await this.ensureAudioContext();
+    this.stopNoteSequence();
+
+    const seqId = Date.now() + Math.random();
+    this.activeNoteSequenceId = seqId;
+
+    const synth = this.getActiveSynth();
+    const rate = Math.max(0.4, Math.min(1.5, speedFactor));
+    const startAudioTime = Tone.now() + 0.03;
+    let totalEndSec = 0;
+
+    notes.forEach((step, idx) => {
+      const scaledDelay = step.delaySec / rate;
+      const scaledDur = Math.max(0.12, step.durationSec / rate);
+      totalEndSec = Math.max(totalEndSec, scaledDelay + scaledDur);
+
+      if (synth) {
+        try {
+          const noteName = Tone.Frequency(step.midi, 'midi').toNote();
+          synth.triggerAttackRelease(noteName, scaledDur, startAudioTime + scaledDelay);
+        } catch {
+          // Safe fallback for headless environments
+        }
+      }
+
+      const tId = window.setTimeout(() => {
+        if (this.activeNoteSequenceId === seqId) {
+          onNoteStep?.(step.midi, idx);
+        }
+      }, Math.round(scaledDelay * 1000));
+      this.activeNoteSeqTimeoutIds.push(tId);
+    });
+
+    const endId = window.setTimeout(() => {
+      if (this.activeNoteSequenceId === seqId) {
+        this.activeNoteSequenceId = null;
+        onComplete?.();
+      }
+    }, Math.round((totalEndSec + 0.08) * 1000));
+    this.activeNoteSeqTimeoutIds.push(endId);
+  }
+
+  public stopNoteSequence(): void {
+    this.activeNoteSequenceId = null;
+    this.activeNoteSeqTimeoutIds.forEach((id) => clearTimeout(id));
+    this.activeNoteSeqTimeoutIds = [];
+  }
+
   public stopPlayback(): void {
     this.activeSequenceId = null;
     this.activeTimeoutIds.forEach((id) => clearTimeout(id));
     this.activeTimeoutIds = [];
+    this.stopNoteSequence();
 
     try {
       if (Tone.getTransport) {

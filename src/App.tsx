@@ -7,6 +7,7 @@ import {
   PresetProgression,
   ProgressionOption,
   SavedSongBookmark,
+  ScaleMoodId,
   SpiceLevel,
   VibeId,
   VoicingTopology,
@@ -15,6 +16,7 @@ import { buildProgressionState } from './engine/reharmonizer';
 import { insertBridgeChordAt } from './engine/bridgeSuggester';
 import { transposeKeyRoot } from './engine/progressionParser';
 import { generateProgressionOptions } from './engine/progressionSuggester';
+import { buildScaleState, cleanTonicRoot, recommendScaleForChord } from './engine/scaleEngine';
 import { InstrumentToneType, pianoAudioEngine } from './audio/pianoAudioEngine';
 import { initWebMidi } from './audio/webMidiService';
 import { VIBE_PROFILES } from './data/curriculum';
@@ -28,12 +30,13 @@ import { ExplanationAndCurriculum } from './components/ExplanationAndCurriculum'
 import { ChordCadenceWorkbench } from './components/ChordCadenceWorkbench';
 import { AiProgressionSuggester } from './components/AiProgressionSuggester';
 import { CircleOfFifths } from './components/CircleOfFifths';
+import { ScaleStudioPanel } from './components/ScaleStudioPanel';
 import { SongChordAnalyzerModal } from './components/SongChordAnalyzerModal';
 import { useHoverPreview } from './hooks/useHoverPreview';
-import { useQwertyPiano } from './hooks/useQwertyPiano';
+import { SCALE_LOCK_LABELS, useQwertyPiano } from './hooks/useQwertyPiano';
 import { downloadMidiFile } from './engine/midiExporter';
 import { serializeStudioStateToUrl, parseStudioStateFromUrl } from './engine/urlStateSync';
-import { Check, Wand2, Compass, Sparkles, Music, Volume2 } from 'lucide-react';
+import { Check, Wand2, Compass, Sparkles, Music, Volume2, Layers } from 'lucide-react';
 import { Note } from '@tonaljs/tonal';
 
 // Code-split Lazy Secondary Views for Optimized Bundle Size
@@ -73,7 +76,13 @@ export const App: React.FC = () => {
   const [voicingTopology, setVoicingTopology] = useState<VoicingTopology>('ergonomic-split');
   const [theoryDepth, setTheoryDepth] = useState<'beginner' | 'pro'>('pro');
   const [activeChordIndex, setActiveChordIndex] = useState<number>(0);
-  const [studioDockTab, setStudioDockTab] = useState<'sheet' | 'cadence' | 'compass' | 'ai'>('sheet');
+  const [studioDockTab, setStudioDockTab] = useState<'sheet' | 'scale' | 'cadence' | 'compass' | 'ai'>('sheet');
+  const [isScaleOverlayOn, setIsScaleOverlayOn] = useState<boolean>(false);
+  const [scaleMoodId, setScaleMoodId] = useState<ScaleMoodId>('major-pentatonic');
+  const [scaleMatchMode, setScaleMatchMode] = useState<'key' | 'chord'>('key');
+  const [dimOutOfScale, setDimOutOfScale] = useState<boolean>(false);
+  const [isQwertyScaleLock, setIsQwertyScaleLock] = useState<boolean>(false);
+  const [runnerActiveMidi, setRunnerActiveMidi] = useState<number | null>(null);
   const [isMetronomeOn, setIsMetronomeOn] = useState<boolean>(false);
   const [midiLiveMidis, setMidiLiveMidis] = useState<number[]>([]);
   const [savedSongs, setSavedSongs] = useState<SavedSongBookmark[]>(() => {
@@ -143,10 +152,15 @@ export const App: React.FC = () => {
   }, []);
 
   // QWERTY Computer Keyboard Live Play & Reverse Chord Detector
+  // (Scale lock midis are synced via ref below once progression & scale state are computed)
+  const [qwertyScaleLockMidis, setQwertyScaleLockMidis] = useState<number[] | null>(null);
   const {
     activeMidis: qwertyMidis,
     detectedChord,
-  } = useQwertyPiano({ enabled: true });
+  } = useQwertyPiano({
+    enabled: true,
+    scaleLockMidis: isQwertyScaleLock ? qwertyScaleLockMidis : null,
+  });
 
   // Hover Preview & Live Audition State
   const {
@@ -520,6 +534,46 @@ export const App: React.FC = () => {
   const activeChord = progressionState.reharmonizedChords[activeChordIndex] || null;
   const progressionChordsStr = progressionState.reharmonizedChords.map((c) => c.symbol).join(' - ');
 
+  // Compute Active Scale & Improvisation State (Key Mode vs Auto Chord-Scale Match)
+  const chordScaleRec = useMemo(
+    () => recommendScaleForChord(activeChord, keyRoot),
+    [activeChord, keyRoot]
+  );
+
+  const effectiveScaleRoot =
+    scaleMatchMode === 'chord' ? chordScaleRec.rootNote : cleanTonicRoot(keyRoot);
+  const effectiveScaleMood: ScaleMoodId =
+    scaleMatchMode === 'chord' ? chordScaleRec.scaleId : scaleMoodId;
+
+  const computedScaleState = useMemo(
+    () => buildScaleState(effectiveScaleRoot, effectiveScaleMood, activeChord, bpm),
+    [effectiveScaleRoot, effectiveScaleMood, activeChord, bpm]
+  );
+
+  useEffect(() => {
+    setQwertyScaleLockMidis(computedScaleState.qwertyLockMidis);
+  }, [computedScaleState.qwertyLockMidis]);
+
+  const qwertyLabelsByMidi = useMemo(() => {
+    if (!isQwertyScaleLock) return undefined;
+    const map = new Map<number, string>();
+    computedScaleState.qwertyLockMidis.forEach((midi, idx) => {
+      const cap = SCALE_LOCK_LABELS[idx];
+      if (cap) map.set(midi, cap);
+    });
+    return map;
+  }, [isQwertyScaleLock, computedScaleState.qwertyLockMidis]);
+
+  const handleToggleQwertyScaleLock = () => {
+    setIsQwertyScaleLock((prev) => {
+      const next = !prev;
+      if (next && !isScaleOverlayOn) {
+        setIsScaleOverlayOn(true);
+      }
+      return next;
+    });
+  };
+
   const handleApplySongAccompaniment = (formula: string, newKey: string, newVibe: VibeId) => {
     setCustomState(null);
     setRawInput(formula);
@@ -649,6 +703,15 @@ export const App: React.FC = () => {
               previewSource={previewState?.source}
               liveMidis={combinedLiveMidis}
               lang={lang}
+              scaleOverlay={{
+                enabled: isScaleOverlayOn,
+                label: `${computedScaleState.rootNote} ${computedScaleState.profile.academicName}`,
+                notesByMidi: computedScaleState.notesByMidi,
+                dimOutOfScale,
+                activeRunnerMidi: runnerActiveMidi,
+                qwertyLabelsByMidi,
+              }}
+              onToggleScaleOverlay={() => setIsScaleOverlayOn((prev) => !prev)}
             />
 
             {/* 4. BELOW THE FOLD: Clean Single-Row Tool Switcher (Zero Text Walls!) */}
@@ -666,6 +729,22 @@ export const App: React.FC = () => {
                   >
                     <Music className="w-3.5 h-3.5" />
                     <span>{lang === 'vi' ? 'Khuông nhạc & Giải thích' : 'Sheet & Notes'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioDockTab('scale');
+                      setIsScaleOverlayOn(true);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                      studioDockTab === 'scale'
+                        ? 'bg-[#18181B] dark:bg-white text-white dark:text-black'
+                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>{lang === 'vi' ? 'Thang Âm & Phiêu' : 'Scales & Licks'}</span>
                   </button>
 
                   <button
@@ -734,6 +813,33 @@ export const App: React.FC = () => {
                     lang={lang}
                   />
                 </div>
+              )}
+
+              {studioDockTab === 'scale' && (
+                <ScaleStudioPanel
+                  scaleState={computedScaleState}
+                  selectedMoodId={scaleMoodId}
+                  onSelectMood={(moodId) => {
+                    setScaleMoodId(moodId);
+                    setIsScaleOverlayOn(true);
+                  }}
+                  matchMode={scaleMatchMode}
+                  onChangeMatchMode={(mode) => {
+                    setScaleMatchMode(mode);
+                    setIsScaleOverlayOn(true);
+                  }}
+                  matchReason={lang === 'vi' ? chordScaleRec.reasonVi : chordScaleRec.reasonEn}
+                  activeChord={activeChord}
+                  isScaleOverlayOn={isScaleOverlayOn}
+                  onToggleScaleOverlay={() => setIsScaleOverlayOn((prev) => !prev)}
+                  dimOutOfScale={dimOutOfScale}
+                  onToggleDimOutOfScale={() => setDimOutOfScale((prev) => !prev)}
+                  isQwertyScaleLock={isQwertyScaleLock}
+                  onToggleQwertyScaleLock={handleToggleQwertyScaleLock}
+                  runnerActiveMidi={runnerActiveMidi}
+                  onRunnerMidiChange={setRunnerActiveMidi}
+                  lang={lang}
+                />
               )}
 
               {studioDockTab === 'cadence' && (

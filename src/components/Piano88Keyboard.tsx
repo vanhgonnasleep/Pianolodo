@@ -1,8 +1,17 @@
 import React, { useEffect, useRef, useMemo, useState } from 'react';
-import { Language, VoicedChord } from '../types/harmony';
+import { Language, ScaleNoteInfo, VoicedChord } from '../types/harmony';
 import { pianoAudioEngine } from '../audio/pianoAudioEngine';
 import { t } from '../i18n/translations';
-import { Lock, Eye, Sparkles, Hand } from 'lucide-react';
+import { Lock, Eye, Sparkles, Hand, Music } from 'lucide-react';
+
+export interface ScaleOverlayConfig {
+  enabled: boolean;
+  label: string;
+  notesByMidi: Map<number, ScaleNoteInfo>;
+  dimOutOfScale: boolean;
+  activeRunnerMidi?: number | null;
+  qwertyLabelsByMidi?: Map<number, string>;
+}
 
 interface Piano88KeyboardProps {
   activeChord: VoicedChord | null;
@@ -10,6 +19,8 @@ interface Piano88KeyboardProps {
   previewSource?: 'hover' | 'audition' | null;
   liveMidis?: number[];
   lang?: Language;
+  scaleOverlay?: ScaleOverlayConfig;
+  onToggleScaleOverlay?: () => void;
 }
 
 interface KeyData {
@@ -42,6 +53,8 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
   previewSource = null,
   liveMidis = [],
   lang = 'vi',
+  scaleOverlay,
+  onToggleScaleOverlay,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [showFingering, setShowFingering] = useState<boolean>(true);
@@ -246,6 +259,25 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
             <Lock className="w-3 h-3 text-amber-500" />
             {t('keptNotesLegend', lang)}
           </span>
+          {scaleOverlay?.enabled && (
+            <div className="hidden md:flex items-center gap-2.5 pl-2 border-l border-black/10 dark:border-white/10 text-[11px]">
+              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                {scaleOverlay.label}
+              </span>
+              <span className="flex items-center gap-1 text-[#71717A] dark:text-[#A1A1AA]">
+                <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                {lang === 'vi' ? 'Nốt chủ' : 'Root'}
+              </span>
+              <span className="flex items-center gap-1 text-[#71717A] dark:text-[#A1A1AA]">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                {lang === 'vi' ? 'An toàn' : 'Safe'}
+              </span>
+              <span className="flex items-center gap-1 text-[#71717A] dark:text-[#A1A1AA]">
+                <span className="w-2 h-2 rounded-full bg-violet-400 inline-block" />
+                {lang === 'vi' ? 'Luyến' : 'Spice'}
+              </span>
+            </div>
+          )}
           {previewChord && (
             <span className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 font-mono text-[11px] font-bold">
               {previewSource === 'audition' ? (
@@ -258,18 +290,37 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
           )}
         </div>
 
-        <button
-          onClick={() => setShowFingering((prev) => !prev)}
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
-            showFingering
-              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
-              : 'bg-black/[0.03] dark:bg-white/[0.04] text-[#71717A] dark:text-[#A1A1AA] border-black/[0.08] dark:border-white/[0.08]'
-          }`}
-          title="Số ngón tay (1-5)"
-        >
-          <Hand className="w-3 h-3" />
-          <span>{lang === 'vi' ? 'Số ngón' : 'Fingers'}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          {onToggleScaleOverlay && (
+            <button
+              type="button"
+              onClick={onToggleScaleOverlay}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                scaleOverlay?.enabled
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/45'
+                  : 'bg-black/[0.03] dark:bg-white/[0.04] text-[#71717A] dark:text-[#A1A1AA] border-black/[0.08] dark:border-white/[0.08] hover:text-[#18181B] dark:hover:text-white'
+              }`}
+              title={lang === 'vi' ? 'Bật/tắt đèn dẫn đường Scale trên phím' : 'Toggle Scale Guide Overlay'}
+            >
+              <Music className="w-3 h-3" />
+              <span>Scale</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowFingering((prev) => !prev)}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+              showFingering
+                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                : 'bg-black/[0.03] dark:bg-white/[0.04] text-[#71717A] dark:text-[#A1A1AA] border-black/[0.08] dark:border-white/[0.08]'
+            }`}
+            title="Số ngón tay (1-5)"
+          >
+            <Hand className="w-3 h-3" />
+            <span>{lang === 'vi' ? 'Số ngón' : 'Fingers'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Hardware Piano Frame with Subtle Steinway Crimson Felt Strip */}
@@ -330,16 +381,38 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
               const isGhostLH = !isLH && previewLhMidis.has(k.midi);
               const isGhostRH = !isRH && previewRhMidis.has(k.midi);
               const isLive = liveMidiSet.has(k.midi);
+              const isRunnerActive = scaleOverlay?.activeRunnerMidi === k.midi;
+              const scaleNote = scaleOverlay?.enabled ? scaleOverlay.notesByMidi.get(k.midi) : undefined;
+              const isDimmed = Boolean(
+                scaleOverlay?.enabled &&
+                  scaleOverlay.dimOutOfScale &&
+                  !scaleNote &&
+                  !isLH &&
+                  !isRH &&
+                  !isLive &&
+                  !isRunnerActive
+              );
+              const qwertyCap = scaleOverlay?.qwertyLabelsByMidi?.get(k.midi);
               const isKept = keptMidis.has(k.midi);
               const moved = movedMap.get(k.midi);
               const fingering = fingerMap.get(k.midi);
 
               let keyClasses = 'key-3d-white text-[#44403C] hover:bg-[#F5F1EB]';
-              if (isLH) keyClasses = 'key-3d-active-lh text-white font-bold';
-              else if (isRH) keyClasses = 'key-3d-active-rh text-white font-bold';
+              if (isRunnerActive) keyClasses = 'bg-emerald-400 text-black font-extrabold shadow-[0_0_18px_rgba(16,185,129,0.75)]';
               else if (isLive) keyClasses = 'bg-[#10B981] text-white font-bold shadow-md';
+              else if (isLH) keyClasses = 'key-3d-active-lh text-white font-bold';
+              else if (isRH) keyClasses = 'key-3d-active-rh text-white font-bold';
               else if (isGhostLH) keyClasses = 'bg-[#DBEAFE] text-[#1E40AF] font-bold border-2 border-dashed border-[#2563EB] ghost-key-anim';
               else if (isGhostRH) keyClasses = 'bg-[#FEF3C7] text-[#92400E] font-bold border-2 border-dashed border-[#D97706] ghost-key-anim';
+
+              const scaleDotClass =
+                scaleNote?.role === 'root'
+                  ? 'bg-amber-400 ring-2 ring-amber-400/35'
+                  : scaleNote?.role === 'spice'
+                  ? 'bg-violet-500 ring-2 ring-violet-400/40'
+                  : scaleNote?.role === 'chord-tone'
+                  ? 'bg-amber-300'
+                  : 'bg-emerald-400';
 
               return (
                 <div
@@ -350,7 +423,9 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
                     width: `${whiteKeyWidth}px`,
                     height: `${whiteKeyHeight}px`,
                   }}
-                  className={`absolute top-0 rounded-b-md border-r border-l cursor-pointer flex flex-col justify-end items-center pb-2 transition duration-75 active:scale-y-[0.98] origin-top ${keyClasses}`}
+                  className={`absolute top-0 rounded-b-md border-r border-l cursor-pointer flex flex-col justify-end items-center pb-2 transition duration-75 active:scale-y-[0.98] origin-top ${keyClasses} ${
+                    isDimmed ? 'opacity-35' : ''
+                  }`}
                 >
                   {/* Finger Number Badge */}
                   {showFingering && fingering && (
@@ -368,6 +443,21 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
                     <div className="absolute top-1 bg-[#1C1917] text-[#FDE68A] font-mono text-[10px] font-bold px-1 rounded shadow-xs">
                       {moved > 0 ? `+${moved}` : moved}
                     </div>
+                  )}
+
+                  {/* Smart QWERTY Scale-Lock Keycap Badge */}
+                  {qwertyCap && (
+                    <span className="mb-1 px-1 py-0.5 rounded bg-[#18181B] text-amber-300 font-mono text-[9px] font-extrabold leading-none shadow-xs">
+                      {qwertyCap}
+                    </span>
+                  )}
+
+                  {/* Subtle Scale Guide LED Dot */}
+                  {scaleNote && !isRunnerActive && (
+                    <span
+                      className={`mb-1 w-2 h-2 rounded-full ${scaleDotClass}`}
+                      title={`Scale ${scaleNote.noteName} (${scaleNote.role})`}
+                    />
                   )}
                   <span className="text-xs font-bold leading-none">{k.noteName}</span>
                 </div>
@@ -388,6 +478,18 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
               const isGhostLH = !isLH && previewLhMidis.has(k.midi);
               const isGhostRH = !isRH && previewRhMidis.has(k.midi);
               const isLive = liveMidiSet.has(k.midi);
+              const isRunnerActive = scaleOverlay?.activeRunnerMidi === k.midi;
+              const scaleNote = scaleOverlay?.enabled ? scaleOverlay.notesByMidi.get(k.midi) : undefined;
+              const isDimmed = Boolean(
+                scaleOverlay?.enabled &&
+                  scaleOverlay.dimOutOfScale &&
+                  !scaleNote &&
+                  !isLH &&
+                  !isRH &&
+                  !isLive &&
+                  !isRunnerActive
+              );
+              const qwertyCap = scaleOverlay?.qwertyLabelsByMidi?.get(k.midi);
               const isKept = keptMidis.has(k.midi);
               const moved = movedMap.get(k.midi);
               const fingering = fingerMap.get(k.midi);
@@ -395,11 +497,21 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
               const leftPos = (prevWhite.whiteIndex + 1) * whiteKeyWidth - blackKeyWidth / 2;
 
               let keyClasses = 'key-3d-black text-[#E7E5E4]';
-              if (isLH) keyClasses = 'key-3d-active-lh text-white';
-              else if (isRH) keyClasses = 'key-3d-active-rh text-white';
+              if (isRunnerActive) keyClasses = 'bg-emerald-400 text-black font-extrabold shadow-[0_0_18px_rgba(16,185,129,0.85)]';
               else if (isLive) keyClasses = 'bg-[#10B981] text-white font-bold shadow-md';
+              else if (isLH) keyClasses = 'key-3d-active-lh text-white';
+              else if (isRH) keyClasses = 'key-3d-active-rh text-white';
               else if (isGhostLH) keyClasses = 'bg-[#1E3A8A] text-white border-2 border-dashed border-[#60A5FA] ghost-key-anim';
               else if (isGhostRH) keyClasses = 'bg-[#78350F] text-white border-2 border-dashed border-[#FBBF24] ghost-key-anim';
+
+              const scaleDotClass =
+                scaleNote?.role === 'root'
+                  ? 'bg-amber-400'
+                  : scaleNote?.role === 'spice'
+                  ? 'bg-violet-400'
+                  : scaleNote?.role === 'chord-tone'
+                  ? 'bg-amber-300'
+                  : 'bg-emerald-400';
 
               return (
                 <div
@@ -410,7 +522,9 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
                     width: `${blackKeyWidth}px`,
                     height: `${blackKeyHeight}px`,
                   }}
-                  className={`absolute top-0 z-10 rounded-b cursor-pointer flex flex-col justify-end items-center pb-1.5 transition duration-75 origin-top ${keyClasses}`}
+                  className={`absolute top-0 z-10 rounded-b cursor-pointer flex flex-col justify-end items-center pb-1.5 transition duration-75 origin-top ${keyClasses} ${
+                    isDimmed ? 'opacity-30' : ''
+                  }`}
                 >
                   {/* Finger Number Badge */}
                   {showFingering && fingering && (
@@ -428,6 +542,19 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
                     <div className="absolute top-0.5 bg-[#1C1917] text-[#FDE68A] font-mono text-[9px] font-bold px-0.5 rounded">
                       {moved > 0 ? `+${moved}` : moved}
                     </div>
+                  )}
+
+                  {qwertyCap && (
+                    <span className="mb-0.5 px-0.5 rounded bg-amber-400 text-black font-mono text-[8px] font-extrabold leading-none">
+                      {qwertyCap}
+                    </span>
+                  )}
+
+                  {scaleNote && !isRunnerActive && (
+                    <span
+                      className={`mb-1 w-1.5 h-1.5 rounded-full ${scaleDotClass}`}
+                      title={`Scale ${scaleNote.noteName} (${scaleNote.role})`}
+                    />
                   )}
 
                   <span className="text-[10px] font-semibold leading-none">{k.noteName}</span>

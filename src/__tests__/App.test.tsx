@@ -126,4 +126,25 @@ describe('Piano Harmony Coach UI Integration', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(darkBtn.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('opens Scale & Licks tab, activates 88-key Scale overlay, switches mood to Blues, and toggles Smart QWERTY Scale Lock', () => {
+    render(<App />);
+    const scaleTabBtn = screen.getByRole('button', { name: /Thang Âm & Phiêu/i });
+    fireEvent.click(scaleTabBtn);
+
+    // Selecting Blues / R&B mood card activates C Blues Scale
+    const bluesCard = screen.getByRole('button', { name: /Blues \/ R&B Bụi/i });
+    fireEvent.click(bluesCard);
+    expect(screen.getAllByText(/C Blues Scale/i).length).toBeGreaterThanOrEqual(1);
+
+    // 4 Instant Licks rendered
+    expect(screen.getByText(/Lướt Mở Câu/i)).toBeTruthy();
+    expect(screen.getByText(/Câu Luyến Nốt Tím/i)).toBeTruthy();
+
+    // Smart QWERTY Scale Lock toggle works
+    const lockBtn = screen.getByRole('button', { name: /Khóa phím A–;/i });
+    fireEvent.click(lockBtn);
+    expect(lockBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/Đang khóa phím máy tính vào Scale/i)).toBeTruthy();
+  });
 });

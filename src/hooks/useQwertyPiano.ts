@@ -27,12 +27,32 @@ const KEY_TO_BASE_MIDI: Record<string, number> = {
   KeyP: 75, // D#5
 };
 
+const SCALE_LOCK_KEYS = [
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'KeyF',
+  'KeyG',
+  'KeyH',
+  'KeyJ',
+  'KeyK',
+  'KeyL',
+  'Semicolon',
+] as const;
+
+export const SCALE_LOCK_LABELS = ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';'] as const;
+
 interface UseQwertyPianoOptions {
   enabled?: boolean;
+  scaleLockMidis?: number[] | null;
   onActiveMidisChange?: (midis: number[]) => void;
 }
 
-export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwertyPianoOptions = {}) {
+export function useQwertyPiano({
+  enabled = true,
+  scaleLockMidis = null,
+  onActiveMidisChange,
+}: UseQwertyPianoOptions = {}) {
   const [octaveShift, setOctaveShift] = useState<number>(0); // in octaves (-2..+2)
   const [isSustainActive, setIsSustainActive] = useState<boolean>(false);
   const [activeMidis, setActiveMidis] = useState<number[]>([]);
@@ -43,9 +63,11 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
   const sustainedMidisRef = useRef<Set<number>>(new Set());
   const isSustainActiveRef = useRef<boolean>(false);
   const octaveShiftRef = useRef<number>(0);
+  const scaleLockMidisRef = useRef<number[] | null>(null);
 
   isSustainActiveRef.current = isSustainActive;
   octaveShiftRef.current = octaveShift;
+  scaleLockMidisRef.current = scaleLockMidis;
 
   const updateActiveMidis = useCallback(() => {
     const combined = new Set([...activeMidisRef.current, ...sustainedMidisRef.current]);
@@ -60,9 +82,18 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
     pianoAudioEngine.playNote(noteName, '2n');
   }, []);
 
+  const resolveBaseMidi = useCallback((code: string): number | undefined => {
+    const locked = scaleLockMidisRef.current;
+    if (locked && locked.length > 0) {
+      const idx = (SCALE_LOCK_KEYS as readonly string[]).indexOf(code);
+      return idx !== -1 ? locked[idx] : undefined;
+    }
+    return KEY_TO_BASE_MIDI[code];
+  }, []);
+
   const triggerKey = useCallback(
     (code: string) => {
-      const baseMidi = KEY_TO_BASE_MIDI[code];
+      const baseMidi = resolveBaseMidi(code);
       if (baseMidi === undefined) return;
 
       const effectiveMidi = baseMidi + octaveShiftRef.current * 12;
@@ -75,16 +106,16 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
         updateActiveMidis();
       }
     },
-    [triggerNoteOn, updateActiveMidis]
+    [resolveBaseMidi, triggerNoteOn, updateActiveMidis]
   );
 
   const releaseKey = useCallback(
     (code: string) => {
       const triggeredMidi = heldKeysRef.current.get(code);
-      const baseMidi = KEY_TO_BASE_MIDI[code];
+      const baseMidi = resolveBaseMidi(code);
       if (triggeredMidi === undefined && baseMidi === undefined) return;
 
-      const effectiveMidi = triggeredMidi ?? (baseMidi + octaveShiftRef.current * 12);
+      const effectiveMidi = triggeredMidi ?? ((baseMidi as number) + octaveShiftRef.current * 12);
       heldKeysRef.current.delete(code);
       activeMidisRef.current.delete(effectiveMidi);
 
@@ -94,7 +125,7 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
 
       updateActiveMidis();
     },
-    [updateActiveMidis]
+    [resolveBaseMidi, updateActiveMidis]
   );
 
   const clearNotes = useCallback(() => {
@@ -141,8 +172,8 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
         return;
       }
 
-      // Note keys
-      if (KEY_TO_BASE_MIDI[e.code] !== undefined) {
+      // Note keys (either Smart Scale Lock home row or standard Chromatic map)
+      if (resolveBaseMidi(e.code) !== undefined) {
         if (!e.repeat) {
           e.preventDefault();
           triggerKey(e.code);
@@ -167,7 +198,7 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
         return;
       }
 
-      if (KEY_TO_BASE_MIDI[e.code] !== undefined) {
+      if (heldKeysRef.current.has(e.code) || resolveBaseMidi(e.code) !== undefined) {
         e.preventDefault();
         releaseKey(e.code);
       }
@@ -187,7 +218,7 @@ export function useQwertyPiano({ enabled = true, onActiveMidisChange }: UseQwert
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [enabled, triggerKey, releaseKey, updateActiveMidis, clearNotes]);
+  }, [enabled, resolveBaseMidi, triggerKey, releaseKey, updateActiveMidis, clearNotes]);
 
   return {
     octaveShift,

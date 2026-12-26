@@ -221,3 +221,81 @@ export interface SavedSongBookmark {
   bpm: number;
   createdAt: number;
 }
+
+export type ScaleMoodId =
+  | 'major-pentatonic'
+  | 'minor-pentatonic'
+  | 'blues'
+  | 'major'
+  | 'dorian'
+  | 'lydian'
+  | 'mixolydian'
+  | 'hirajoshi'
+  | 'harmonic-minor';
+
+export type ScaleNoteRole = 'root' | 'chord-tone' | 'safe' | 'spice';
+
+export interface ScaleProfile {
+  id: ScaleMoodId;
+  tonalName: string;
+  moodTitleVi: string;
+  moodTitleEn: string;
+  academicName: string;
+  tagVi: string;
+  tagEn: string;
+  tipVi: string;
+  tipEn: string;
+  /** 0-based scale degree index of the signature "spice / color" note, if any */
+  spiceDegreeIndex: number | null;
+  /** Right-hand 1-octave ascending fingering (length = scale length + 1 for top octave) */
+  fingerPattern: number[];
+  /** Indices in the 1-octave ascending run where thumb crosses under (Thumb-Under) */
+  thumbUnderIndices: number[];
+}
+
+export interface ScaleNoteInfo {
+  midi: number;
+  noteName: string;
+  pitchClass: string;
+  degreeIndex: number; // 0..N-1
+  role: ScaleNoteRole;
+}
+
+export interface ScaleRunnerStep {
+  midi: number;
+  noteName: string;
+  pitchClass: string;
+  finger: number;
+  isThumbUnder: boolean;
+  role: ScaleNoteRole;
+  delaySec: number;
+  durationSec: number;
+}
+
+export interface ScaleLickPattern {
+  id: string;
+  titleVi: string;
+  titleEn: string;
+  tagVi: string;
+  tagEn: string;
+  steps: Array<{
+    midi: number;
+    noteName: string;
+    delaySec: number;
+    durationSec: number;
+    role: ScaleNoteRole;
+  }>;
+}
+
+export interface ComputedScaleState {
+  profile: ScaleProfile;
+  rootNote: string;
+  pitchClasses: string[];
+  notesByMidi: Map<number, ScaleNoteInfo>;
+  /** 10 consecutive scale MIDI notes starting near C4 for Smart QWERTY Scale Lock */
+  qwertyLockMidis: number[];
+  /** 1-octave ascending + descending steps with fingering for Scale Runner */
+  runnerSteps: ScaleRunnerStep[];
+  /** 4 playable musical fills/licks generated dynamically in this root & scale */
+  licks: ScaleLickPattern[];
+}
