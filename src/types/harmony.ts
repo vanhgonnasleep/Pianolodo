@@ -131,6 +131,42 @@ export interface ParsedChordItem {
   romanDegree: string;
 }
 
+export type LeftHandSpreadStyle =
+  | 'power-1-5'
+  | 'octave-1-5-8'
+  | 'ballad-1-5-8-9-10'
+  | 'open-1-5-10'
+  | 'octave-1-8';
+
+export type RightHandFullness = 'standard' | 'octave-double' | 'high-sparkle';
+
+export interface LeftHandSpreadProfile {
+  id: LeftHandSpreadStyle;
+  shortLabel: string;
+  titleVi: string;
+  titleEn: string;
+  levelTagVi: string;
+  levelTagEn: string;
+  tipVi: string;
+  tipEn: string;
+  fingeringPattern: number[];
+}
+
+export interface SpreadSuggestionItem {
+  style: LeftHandSpreadStyle;
+  profile: LeftHandSpreadProfile;
+  lhNotes: NoteInfo[];
+  rhNotes: NoteInfo[];
+  lhFingering: number[];
+  rollSteps: Array<{
+    midi: number;
+    noteName: string;
+    hand: 'left' | 'right';
+    delaySec: number;
+    durationSec: number;
+  }>;
+}
+
 export interface ProgressionState {
   keyRoot: string;
   keyMode: 'major' | 'minor';
@@ -138,6 +174,8 @@ export interface ProgressionState {
   vibe: VibeId;
   spiceLevel: SpiceLevel;
   voicingTopology?: VoicingTopology;
+  leftHandSpread?: LeftHandSpreadStyle;
+  rightHandFullness?: RightHandFullness;
   originalChords: VoicedChord[];
   reharmonizedChords: VoicedChord[];
   scaleNotes: string[];

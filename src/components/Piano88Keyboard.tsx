@@ -91,17 +91,22 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
     const map = new Map<number, { finger: number; hand: 'L' | 'R' }>();
     if (!activeChord) return map;
 
-    // Left hand fingering
+    // Left hand fingering (supports 1-5, 1-5-8, 1-5-10, and 5-note 1-5-8-9-10 cross-over roll)
     const lhSorted = [...activeChord.leftHand].sort((a, b) => a.midi - b.midi);
     if (lhSorted.length === 1) {
-      map.set(lhSorted[0].midi, { finger: 1, hand: 'L' });
+      map.set(lhSorted[0].midi, { finger: 5, hand: 'L' });
     } else if (lhSorted.length === 2) {
       map.set(lhSorted[0].midi, { finger: 5, hand: 'L' }); // 5 on bass
       map.set(lhSorted[1].midi, { finger: 1, hand: 'L' }); // 1 on fifth/octave
-    } else if (lhSorted.length >= 3) {
+    } else if (lhSorted.length === 3) {
       map.set(lhSorted[0].midi, { finger: 5, hand: 'L' });
-      map.set(lhSorted[1].midi, { finger: 3, hand: 'L' });
+      map.set(lhSorted[1].midi, { finger: 2, hand: 'L' });
       map.set(lhSorted[2].midi, { finger: 1, hand: 'L' });
+    } else if (lhSorted.length >= 4) {
+      const pattern = [5, 2, 1, 2, 1];
+      lhSorted.forEach((n, idx) => {
+        map.set(n.midi, { finger: pattern[idx] ?? 1, hand: 'L' });
+      });
     }
 
     // Right hand fingering

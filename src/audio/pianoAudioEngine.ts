@@ -282,10 +282,22 @@ class PianoAudioEngine {
       if (groove === 'block') {
         synth.triggerAttackRelease(allNotes, '2n', now);
       } else if (groove === 'ballad-arpeggio') {
-        synth.triggerAttackRelease(lhNotes, '1n', now);
-        rhNotes.forEach((note, idx) => {
-          synth.triggerAttackRelease(note, '4n', now + 0.12 * (idx + 1));
-        });
+        if (lhNotes.length >= 3) {
+          // Genuine musical Left-Hand Roll (1 -> 5 -> 8 -> 9 -> 10) flowing into Right Hand!
+          const lhStep = 0.16;
+          lhNotes.forEach((note, idx) => {
+            synth.triggerAttackRelease(note, Math.max(0.6, 1.8 - idx * lhStep), now + idx * lhStep);
+          });
+          const rhStart = Math.min(0.42, lhNotes.length * lhStep * 0.65);
+          rhNotes.forEach((note, idx) => {
+            synth.triggerAttackRelease(note, '2n', now + rhStart + 0.08 * idx);
+          });
+        } else {
+          synth.triggerAttackRelease(lhNotes, '1n', now);
+          rhNotes.forEach((note, idx) => {
+            synth.triggerAttackRelease(note, '4n', now + 0.12 * (idx + 1));
+          });
+        }
       } else if (groove === 'rnb-pulse') {
         synth.triggerAttackRelease(lhNotes, '2n', now);
         synth.triggerAttackRelease(rhNotes, '8n', now);
@@ -363,10 +375,27 @@ class PianoAudioEngine {
       if (groove === 'block') {
         synth.triggerAttackRelease(allNotes, chordRingSec, playTime);
       } else if (groove === 'ballad-arpeggio') {
-        synth.triggerAttackRelease(lhNotes, chordRingSec, playTime);
-        rhNotes.forEach((n, idx) => {
-          synth.triggerAttackRelease(n, '4n', playTime + 0.15 * (idx + 1));
-        });
+        if (lhNotes.length >= 3) {
+          // Authentic Left-Hand Arpeggio Roll (1 -> 5 -> 8 [-> 9 -> 10]) synced to BPM!
+          const lhStepSec = Math.min(beatSeconds * 0.45, (durationSeconds * 0.65) / lhNotes.length);
+          lhNotes.forEach((n, idx) => {
+            const noteRing = Math.max(0.35, chordRingSec - idx * lhStepSec);
+            synth.triggerAttackRelease(n, noteRing, playTime + idx * lhStepSec);
+          });
+          const rhStartOffset = Math.min(durationSeconds * 0.45, lhStepSec * Math.min(2, lhNotes.length - 1));
+          rhNotes.forEach((n, idx) => {
+            synth.triggerAttackRelease(
+              n,
+              Math.max(0.35, chordRingSec - rhStartOffset),
+              playTime + rhStartOffset + 0.07 * idx
+            );
+          });
+        } else {
+          synth.triggerAttackRelease(lhNotes, chordRingSec, playTime);
+          rhNotes.forEach((n, idx) => {
+            synth.triggerAttackRelease(n, '4n', playTime + 0.15 * (idx + 1));
+          });
+        }
       } else if (groove === 'rnb-pulse') {
         synth.triggerAttackRelease(lhNotes, chordRingSec, playTime);
         synth.triggerAttackRelease(rhNotes, '8n', playTime);

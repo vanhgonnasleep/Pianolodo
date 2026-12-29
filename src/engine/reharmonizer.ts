@@ -1,5 +1,12 @@
 import { Note } from '@tonaljs/tonal';
-import { ProgressionState, SpiceLevel, VibeId, VoicingTopology } from '../types/harmony';
+import {
+  LeftHandSpreadStyle,
+  ProgressionState,
+  RightHandFullness,
+  SpiceLevel,
+  VibeId,
+  VoicingTopology,
+} from '../types/harmony';
 import { VIBE_PROFILES } from '../data/curriculum';
 import { parseProgressionInput } from './progressionParser';
 import { voiceChordSequence } from './voiceLeadingSolver';
@@ -57,7 +64,9 @@ export function buildProgressionState(
   vibe: VibeId,
   spiceLevel: SpiceLevel,
   preferredKeyRoot?: string,
-  voicingTopology: VoicingTopology = 'ergonomic-split'
+  voicingTopology: VoicingTopology = 'ergonomic-split',
+  leftHandSpread: LeftHandSpreadStyle = 'power-1-5',
+  rightHandFullness: RightHandFullness = 'standard'
 ): ProgressionState {
   const parsed = parseProgressionInput(rawInput, preferredKeyRoot);
   const keyRoot = parsed.keyRoot;
@@ -74,7 +83,13 @@ export function buildProgressionState(
     ruleId: 'ext-maj9',
     beats: 4,
   }));
-  const originalChords = voiceChordSequence(originalSequence, keyRoot, voicingTopology);
+  const originalChords = voiceChordSequence(
+    originalSequence,
+    keyRoot,
+    voicingTopology,
+    leftHandSpread,
+    rightHandFullness
+  );
 
   // 2. Build Reharmonized Sequence
   interface IntermediateChord {
@@ -236,7 +251,13 @@ export function buildProgressionState(
     }
   }
 
-  const reharmonizedChords = voiceChordSequence(finalSequence, keyRoot, voicingTopology);
+  const reharmonizedChords = voiceChordSequence(
+    finalSequence,
+    keyRoot,
+    voicingTopology,
+    leftHandSpread,
+    rightHandFullness
+  );
 
   return {
     keyRoot,
@@ -245,6 +266,8 @@ export function buildProgressionState(
     vibe,
     spiceLevel,
     voicingTopology,
+    leftHandSpread,
+    rightHandFullness,
     originalChords,
     reharmonizedChords,
     scaleNotes,

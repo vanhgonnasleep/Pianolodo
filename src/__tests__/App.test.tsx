@@ -158,4 +158,21 @@ describe('Piano Harmony Coach UI Integration', () => {
     fireEvent.click(resetBtn);
     expect(screen.getByText(/Phím A = C4/i)).toBeTruthy();
   });
+
+  it('opens Làm Dày & Rải tab and upgrades Left Hand from 1-5-8 to 5-note 1-5-8-9-10 Cinematic Roll', () => {
+    window.localStorage.clear();
+    render(<App />);
+    const spreadTabBtn = screen.getByRole('button', { name: /Làm Dày & Rải/i });
+    fireEvent.click(spreadTabBtn);
+
+    // 5 spread cards visible including 1-5-8-9-10
+    expect(screen.getByText(/Rải Quãng 10 Phim Hàn/i)).toBeTruthy();
+
+    // Apply Ballad 10th Roll preset (1-5-8-9-10)
+    const balladPresetBtn = screen.getByRole('button', { name: /Ballad Rải 10/i });
+    fireEvent.click(balladPresetBtn);
+
+    // Hero Spotlight Left Hand for Dm7 now displays all 5 rolled notes (D2 · A2 · D3 · E3 · F3)
+    expect(screen.getByText(/D2 · A2 · D3 · E3 · F3/i)).toBeTruthy();
+  });
 });

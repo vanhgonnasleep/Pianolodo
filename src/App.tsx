@@ -3,10 +3,12 @@ import {
   BridgeCandidate,
   GroovePatternId,
   Language,
+  LeftHandSpreadStyle,
   NavTabId,
   PlayKeyboardLayout,
   PresetProgression,
   ProgressionOption,
+  RightHandFullness,
   SavedSongBookmark,
   ScaleMoodId,
   SpiceLevel,
@@ -32,11 +34,12 @@ import { ChordCadenceWorkbench } from './components/ChordCadenceWorkbench';
 import { AiProgressionSuggester } from './components/AiProgressionSuggester';
 import { CircleOfFifths } from './components/CircleOfFifths';
 import { ScaleStudioPanel } from './components/ScaleStudioPanel';
+import { ChordThickeningPanel } from './components/ChordThickeningPanel';
 import { SongChordAnalyzerModal } from './components/SongChordAnalyzerModal';
 import { useHoverPreview } from './hooks/useHoverPreview';
 import { downloadMidiFile } from './engine/midiExporter';
 import { serializeStudioStateToUrl, parseStudioStateFromUrl } from './engine/urlStateSync';
-import { Check, Wand2, Compass, Sparkles, Music, Volume2, Layers } from 'lucide-react';
+import { Check, Wand2, Compass, Sparkles, Music, Volume2, Layers, SlidersHorizontal } from 'lucide-react';
 import { Note } from '@tonaljs/tonal';
 
 // Code-split Lazy Secondary Views for Optimized Bundle Size
@@ -75,9 +78,11 @@ export const App: React.FC = () => {
   const [vibe, setVibe] = useState<VibeId>(initialSession.vibe || 'pop-ballad');
   const [spiceLevel, setSpiceLevel] = useState<SpiceLevel>(1);
   const [voicingTopology, setVoicingTopology] = useState<VoicingTopology>('ergonomic-split');
+  const [leftHandSpread, setLeftHandSpread] = useState<LeftHandSpreadStyle>('octave-1-5-8');
+  const [rightHandFullness, setRightHandFullness] = useState<RightHandFullness>('standard');
   const [theoryDepth, setTheoryDepth] = useState<'beginner' | 'pro'>('pro');
   const [activeChordIndex, setActiveChordIndex] = useState<number>(0);
-  const [studioDockTab, setStudioDockTab] = useState<'sheet' | 'scale' | 'cadence' | 'compass' | 'ai'>('sheet');
+  const [studioDockTab, setStudioDockTab] = useState<'sheet' | 'spread' | 'scale' | 'cadence' | 'compass' | 'ai'>('sheet');
   const [playInitialLayout, setPlayInitialLayout] = useState<PlayKeyboardLayout>('two-hand-chords');
   const [isScaleOverlayOn, setIsScaleOverlayOn] = useState<boolean>(false);
   const [scaleMoodId, setScaleMoodId] = useState<ScaleMoodId>('major-pentatonic');
@@ -186,12 +191,22 @@ export const App: React.FC = () => {
       customState.vibe === vibe &&
       customState.spiceLevel === spiceLevel &&
       customState.keyRoot === keyRoot &&
-      customState.voicingTopology === voicingTopology
+      customState.voicingTopology === voicingTopology &&
+      customState.leftHandSpread === leftHandSpread &&
+      customState.rightHandFullness === rightHandFullness
     ) {
       return customState;
     }
-    return buildProgressionState(rawInput, vibe, spiceLevel, keyRoot, voicingTopology);
-  }, [rawInput, vibe, spiceLevel, keyRoot, voicingTopology, customState]);
+    return buildProgressionState(
+      rawInput,
+      vibe,
+      spiceLevel,
+      keyRoot,
+      voicingTopology,
+      leftHandSpread,
+      rightHandFullness
+    );
+  }, [rawInput, vibe, spiceLevel, keyRoot, voicingTopology, leftHandSpread, rightHandFullness, customState]);
 
   useEffect(() => {
     if (progressionState.keyRoot && progressionState.keyRoot !== keyRoot) {
@@ -704,6 +719,19 @@ export const App: React.FC = () => {
 
                   <button
                     type="button"
+                    onClick={() => setStudioDockTab('spread')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
+                      studioDockTab === 'spread'
+                        ? 'bg-[#18181B] dark:bg-white text-white dark:text-black'
+                        : 'text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>{lang === 'vi' ? 'Làm Dày & Rải' : 'Spread & Roll'}</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => {
                       setStudioDockTab('scale');
                       setIsScaleOverlayOn(true);
@@ -784,6 +812,27 @@ export const App: React.FC = () => {
                     lang={lang}
                   />
                 </div>
+              )}
+
+              {studioDockTab === 'spread' && (
+                <ChordThickeningPanel
+                  activeChord={activeChord}
+                  keyRoot={keyRoot}
+                  bpm={bpm}
+                  leftHandSpread={leftHandSpread}
+                  onChangeLeftHandSpread={(style) => {
+                    setCustomState(null);
+                    setLeftHandSpread(style);
+                  }}
+                  rightHandFullness={rightHandFullness}
+                  onChangeRightHandFullness={(fullness) => {
+                    setCustomState(null);
+                    setRightHandFullness(fullness);
+                  }}
+                  runnerActiveMidi={runnerActiveMidi}
+                  onRunnerMidiChange={setRunnerActiveMidi}
+                  lang={lang}
+                />
               )}
 
               {studioDockTab === 'scale' && (

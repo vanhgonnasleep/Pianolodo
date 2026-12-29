@@ -1,7 +1,15 @@
 import { Chord, Note } from '@tonaljs/tonal';
-import { NoteInfo, VoiceLeadingDiff, VoicedChord, VoicingTopology } from '../types/harmony';
+import {
+  LeftHandSpreadStyle,
+  NoteInfo,
+  RightHandFullness,
+  VoiceLeadingDiff,
+  VoicedChord,
+  VoicingTopology,
+} from '../types/harmony';
 import { spellNoteInKey } from './progressionParser';
 import { getRuleById } from '../data/curriculum';
+import { applyRightHandFullness, buildLeftHandSpreadNotes } from './chordSpreadEngine';
 
 export function getRightHandPitchClasses(
   symbol: string,
@@ -405,7 +413,9 @@ export function voiceSingleChord(
   symbol: string,
   keyRoot: string,
   prevRightHandMidi?: number[],
-  topology: VoicingTopology = 'ergonomic-split'
+  topology: VoicingTopology = 'ergonomic-split',
+  lhSpread: LeftHandSpreadStyle = 'power-1-5',
+  rhFullness: RightHandFullness = 'standard'
 ): {
   leftHand: NoteInfo[];
   rightHand: NoteInfo[];
@@ -413,69 +423,18 @@ export function voiceSingleChord(
 } {
   const parts = symbol.split('/');
   const main = parts[0];
-  const slashBass = parts[1] || undefined;
   const chordInfo = Chord.get(main);
   const rootName = chordInfo.tonic || main.replace(/[^A-G#b]/g, '');
 
-  // 1. Left Hand Voicing
-  const bassPitchClass = slashBass ? slashBass : rootName;
-  const bassMidiRef = Note.midi(`${bassPitchClass}2`);
-  const bassMidi = bassMidiRef !== null ? bassMidiRef : 36;
-
-  const leftHand: NoteInfo[] = [];
-
-  const isDim =
-    main.includes('dim') ||
-    main.includes('m7b5') ||
-    main.includes('b5') ||
-    main.includes('°') ||
-    main.includes('ø') ||
-    chordInfo.quality === 'Diminished';
-  const isAug =
-    main.includes('aug') ||
-    main.includes('+') ||
-    main.includes('#5') ||
-    chordInfo.quality === 'Augmented';
-
-  if (slashBass) {
-    // Slash chord: clean single bass note or bass + octave to avoid muddy cluster
-    leftHand.push({
-      noteName: spellNoteInKey(bassMidi, keyRoot, symbol),
-      pitchClass: bassPitchClass,
-      midi: bassMidi,
-      hand: 'left',
-      role: 'root',
-    });
-  } else {
-    // Normal chord: Root
-    leftHand.push({
-      noteName: spellNoteInKey(bassMidi, keyRoot, symbol),
-      pitchClass: bassPitchClass,
-      midi: bassMidi,
-      hand: 'left',
-      role: 'root',
-    });
-
-    const fifthInterval = isDim ? '5d' : isAug ? '5A' : '5P';
-    const fifthSemitones = isDim ? 6 : isAug ? 8 : 7;
-    const fifthPitchClass = Note.pitchClass(Note.transpose(bassPitchClass, fifthInterval));
-    const fifthMidi = bassMidi + fifthSemitones;
-
-    leftHand.push({
-      noteName: spellNoteInKey(fifthMidi, keyRoot, symbol),
-      pitchClass: fifthPitchClass,
-      midi: fifthMidi,
-      hand: 'left',
-      role: 'fifth',
-    });
-  }
+  // 1. Left Hand Voicing (delegates to spread engine: 1-5, 1-5-8, 1-5-8-9-10, 1-5-10, 1-8)
+  const leftHand = buildLeftHandSpreadNotes(symbol, keyRoot, lhSpread);
 
   // 2. Right Hand Voicing
   const rightPcs = getRightHandPitchClasses(symbol, topology);
   const candidates = generateCandidateVoicings(rightPcs, topology);
   const bestRightMidis = solveOptimalVoicing(candidates, prevRightHandMidi);
 
-  const rightHand: NoteInfo[] = bestRightMidis.map((midi) => {
+  const baseRightHand: NoteInfo[] = bestRightMidis.map((midi) => {
     const pc = Note.pitchClass(Note.fromMidi(midi));
     let role: NoteInfo['role'] = 'extension';
     if (pc === rootName) role = 'root';
@@ -500,6 +459,8 @@ export function voiceSingleChord(
     };
   });
 
+  const rightHand = applyRightHandFullness(baseRightHand, rootName, keyRoot, symbol, rhFullness);
+
   // 3. Voice Leading Diff
   const voiceLeading = computeVoiceLeadingDiff(prevRightHandMidi, bestRightMidis, keyRoot, symbol);
 
@@ -520,13 +481,15 @@ export function voiceChordSequence(
     beats?: number;
   }>,
   keyRoot: string,
-  topology: VoicingTopology = 'ergonomic-split'
+  topology: VoicingTopology = 'ergonomic-split',
+  lhSpread: LeftHandSpreadStyle = 'power-1-5',
+  rhFullness: RightHandFullness = 'standard'
 ): VoicedChord[] {
   const result: VoicedChord[] = [];
   let prevRightMidi: number[] | undefined = undefined;
 
   chords.forEach((ch, idx) => {
-    const voiced = voiceSingleChord(ch.symbol, keyRoot, prevRightMidi, topology);
+    const voiced = voiceSingleChord(ch.symbol, keyRoot, prevRightMidi, topology, lhSpread, rhFullness);
     prevRightMidi = voiced.rightHand.map((n) => n.midi);
 
     const rule = getRuleById(ch.ruleId);
