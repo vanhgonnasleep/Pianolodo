@@ -10,6 +10,7 @@ export interface ScaleOverlayConfig {
   notesByMidi: Map<number, ScaleNoteInfo>;
   dimOutOfScale: boolean;
   activeRunnerMidi?: number | null;
+  activeRunnerMidis?: number[];
   qwertyLabelsByMidi?: Map<number, string>;
 }
 
@@ -386,7 +387,9 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
               const isGhostLH = !isLH && previewLhMidis.has(k.midi);
               const isGhostRH = !isRH && previewRhMidis.has(k.midi);
               const isLive = liveMidiSet.has(k.midi);
-              const isRunnerActive = scaleOverlay?.activeRunnerMidi === k.midi;
+              const isRunnerActive =
+                scaleOverlay?.activeRunnerMidi === k.midi ||
+                Boolean(scaleOverlay?.activeRunnerMidis?.includes(k.midi));
               const scaleNote = scaleOverlay?.enabled ? scaleOverlay.notesByMidi.get(k.midi) : undefined;
               const isDimmed = Boolean(
                 scaleOverlay?.enabled &&
@@ -483,7 +486,9 @@ export const Piano88Keyboard: React.FC<Piano88KeyboardProps> = ({
               const isGhostLH = !isLH && previewLhMidis.has(k.midi);
               const isGhostRH = !isRH && previewRhMidis.has(k.midi);
               const isLive = liveMidiSet.has(k.midi);
-              const isRunnerActive = scaleOverlay?.activeRunnerMidi === k.midi;
+              const isRunnerActive =
+                scaleOverlay?.activeRunnerMidi === k.midi ||
+                Boolean(scaleOverlay?.activeRunnerMidis?.includes(k.midi));
               const scaleNote = scaleOverlay?.enabled ? scaleOverlay.notesByMidi.get(k.midi) : undefined;
               const isDimmed = Boolean(
                 scaleOverlay?.enabled &&

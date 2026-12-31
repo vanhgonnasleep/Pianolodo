@@ -30,8 +30,8 @@ interface ChordThickeningPanelProps {
   onChangeLeftHandSpread: (style: LeftHandSpreadStyle) => void;
   rightHandFullness: RightHandFullness;
   onChangeRightHandFullness: (fullness: RightHandFullness) => void;
-  runnerActiveMidi: number | null;
-  onRunnerMidiChange: (midi: number | null) => void;
+  runnerActiveMidis: number[];
+  onRunnerMidisChange: (midis: number[]) => void;
   lang: Language;
 }
 
@@ -43,8 +43,8 @@ export const ChordThickeningPanel: React.FC<ChordThickeningPanelProps> = ({
   onChangeLeftHandSpread,
   rightHandFullness,
   onChangeRightHandFullness,
-  runnerActiveMidi,
-  onRunnerMidiChange,
+  runnerActiveMidis,
+  onRunnerMidisChange,
   lang,
 }) => {
   const [practiceSpeed, setPracticeSpeed] = useState<0.7 | 1.0>(1.0);
@@ -64,7 +64,7 @@ export const ChordThickeningPanel: React.FC<ChordThickeningPanelProps> = ({
   const handleStopAudition = () => {
     pianoAudioEngine.stopNoteSequence();
     setPlayingStyleId(null);
-    onRunnerMidiChange(null);
+    onRunnerMidisChange([]);
   };
 
   const handleAuditionSpread = (item: SpreadSuggestionItem) => {
@@ -73,16 +73,16 @@ export const ChordThickeningPanel: React.FC<ChordThickeningPanelProps> = ({
       return;
     }
     setPlayingStyleId(item.style);
-    pianoAudioEngine.playNoteSequence(
+    pianoAudioEngine.playMultiNoteSequence(
       item.rollSteps.map((s) => ({
-        midi: s.midi,
+        midis: s.midis,
         delaySec: s.delaySec,
         durationSec: s.durationSec,
       })),
-      (midi) => onRunnerMidiChange(midi),
+      (midis) => onRunnerMidisChange(midis),
       () => {
         setPlayingStyleId(null);
-        onRunnerMidiChange(null);
+        onRunnerMidisChange([]);
       },
       practiceSpeed
     );
@@ -174,15 +174,15 @@ export const ChordThickeningPanel: React.FC<ChordThickeningPanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => applySectionPreset('octave-1-5-8', 'octave-double')}
+              onClick={() => applySectionPreset('octave-bass-roll', 'octave-double')}
               className={`pressable px-2.5 py-1 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition ${
-                leftHandSpread === 'octave-1-5-8' && rightHandFullness === 'octave-double'
+                leftHandSpread === 'octave-bass-roll' && rightHandFullness === 'octave-double'
                   ? 'bg-[#18181B] dark:bg-white text-white dark:text-black border-transparent'
                   : 'bg-black/[0.03] dark:bg-white/[0.04] text-[#52525B] dark:text-[#D4D4D8] border-black/[0.08] dark:border-white/[0.08]'
               }`}
             >
               <Flame className="w-3 h-3 text-amber-500" />
-              <span>{lang === 'vi' ? 'Điệp khúc (Dày lực)' : 'Chorus (Full)'}</span>
+              <span>{lang === 'vi' ? 'Điệp khúc ([1+8] + Kẹp 8)' : 'Chorus ([1+8] + Double)'}</span>
             </button>
           </div>
 
@@ -246,28 +246,39 @@ export const ChordThickeningPanel: React.FC<ChordThickeningPanelProps> = ({
                   </span>
                 </div>
 
-                {/* Exact Left-Hand Roll Notes + Finger Numbers */}
+                {/* Exact Left-Hand Roll Steps (supports grouped [C1+C2] strike + rising roll!) */}
                 <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                  {item.lhNotes.map((n, idx) => {
-                    const isLit = isPlayingThis && runnerActiveMidi === n.midi;
+                  {item.lhRollDisplaySteps.map((step, idx) => {
+                    const isLit =
+                      isPlayingThis &&
+                      step.midis.length > 0 &&
+                      step.midis.every((m) => runnerActiveMidis.includes(m));
+                    const isChordGroup = step.midis.length > 1;
+
                     return (
                       <React.Fragment key={`${item.style}-lh-${idx}`}>
                         <button
                           type="button"
-                          onClick={() => pianoAudioEngine.playNote(n.noteName, '4n')}
+                          onClick={() =>
+                            pianoAudioEngine.playMultiNoteSequence([
+                              { midis: step.midis, delaySec: 0, durationSec: 0.7 },
+                            ])
+                          }
                           className={`px-2 py-1 rounded-lg border font-mono text-[11px] font-bold flex items-center gap-1 transition ${
                             isLit
                               ? 'bg-emerald-400 text-black border-emerald-300 scale-105'
+                              : isChordGroup
+                              ? 'bg-amber-500/15 border-amber-500/45 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25'
                               : 'bg-blue-500/10 border-blue-500/30 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20'
                           }`}
-                          title={`${n.noteName} — Ngón ${item.lhFingering[idx]}`}
+                          title={`${step.label} — Ngón ${step.fingerLabel}`}
                         >
-                          <span>{n.noteName}</span>
+                          <span>{step.label}</span>
                           <span className="text-[9px] px-1 rounded bg-black/10 dark:bg-white/15">
-                            {item.lhFingering[idx]}
+                            {step.fingerLabel}
                           </span>
                         </button>
-                        {idx < item.lhNotes.length - 1 && (
+                        {idx < item.lhRollDisplaySteps.length - 1 && (
                           <span className="text-[#A1A1AA] text-[10px]">→</span>
                         )}
                       </React.Fragment>

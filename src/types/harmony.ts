@@ -83,6 +83,8 @@ export interface VoicedChord {
   romanDegree: string;
   functionRole: 'primary' | 'passing-bridge' | 'modal-borrow';
   leftHand: NoteInfo[];
+  /** Optional grouped left-hand roll steps (e.g. [[C1,C2], [C2], [G2], [C3]]) for Octave Bass Anchor + Roll */
+  leftHandRollGroups?: number[][];
   rightHand: NoteInfo[];
   voiceLeading: VoiceLeadingDiff;
   explanation: {
@@ -134,6 +136,7 @@ export interface ParsedChordItem {
 export type LeftHandSpreadStyle =
   | 'power-1-5'
   | 'octave-1-5-8'
+  | 'octave-bass-roll'
   | 'ballad-1-5-8-9-10'
   | 'open-1-5-10'
   | 'octave-1-8';
@@ -158,8 +161,14 @@ export interface SpreadSuggestionItem {
   lhNotes: NoteInfo[];
   rhNotes: NoteInfo[];
   lhFingering: number[];
+  /** Grouped display tokens for LH roll (e.g. ["[C1+C2]", "C2", "G2", "C3"]) */
+  lhRollDisplaySteps: Array<{
+    midis: number[];
+    label: string;
+    fingerLabel: string;
+  }>;
   rollSteps: Array<{
-    midi: number;
+    midis: number[];
     noteName: string;
     hand: 'left' | 'right';
     delaySec: number;

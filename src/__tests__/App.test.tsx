@@ -174,5 +174,11 @@ describe('Piano Harmony Coach UI Integration', () => {
 
     // Hero Spotlight Left Hand for Dm7 now displays all 5 rolled notes (D2 · A2 · D3 · E3 · F3)
     expect(screen.getByText(/D2 · A2 · D3 · E3 · F3/i)).toBeTruthy();
+
+    // Octave Bass Anchor + Roll card shows [D1+D2] grouped pill and applies cleanly via Điệp khúc preset
+    expect(screen.getByText(/\[D1\+D2\]/i)).toBeTruthy();
+    const chorusBtn = screen.getByRole('button', { name: /Điệp khúc \(\[1\+8\] \+ Kẹp 8\)/i });
+    fireEvent.click(chorusBtn);
+    expect(screen.getByText(/D1 · D2 · A2 · D3/i)).toBeTruthy();
   });
 });

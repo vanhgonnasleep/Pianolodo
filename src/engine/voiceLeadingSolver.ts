@@ -9,7 +9,11 @@ import {
 } from '../types/harmony';
 import { spellNoteInKey } from './progressionParser';
 import { getRuleById } from '../data/curriculum';
-import { applyRightHandFullness, buildLeftHandSpreadNotes } from './chordSpreadEngine';
+import {
+  applyRightHandFullness,
+  buildLeftHandSpreadNotes,
+  buildOctaveBassRollGroups,
+} from './chordSpreadEngine';
 
 export function getRightHandPitchClasses(
   symbol: string,
@@ -418,6 +422,7 @@ export function voiceSingleChord(
   rhFullness: RightHandFullness = 'standard'
 ): {
   leftHand: NoteInfo[];
+  leftHandRollGroups?: number[][];
   rightHand: NoteInfo[];
   voiceLeading: VoiceLeadingDiff;
 } {
@@ -426,8 +431,12 @@ export function voiceSingleChord(
   const chordInfo = Chord.get(main);
   const rootName = chordInfo.tonic || main.replace(/[^A-G#b]/g, '');
 
-  // 1. Left Hand Voicing (delegates to spread engine: 1-5, 1-5-8, 1-5-8-9-10, 1-5-10, 1-8)
+  // 1. Left Hand Voicing (delegates to spread engine: 1-5, 1-5-8, [1+8]->1-5-8, 1-5-8-9-10, 1-5-10, 1-8)
   const leftHand = buildLeftHandSpreadNotes(symbol, keyRoot, lhSpread);
+  const leftHandRollGroups =
+    lhSpread === 'octave-bass-roll'
+      ? buildOctaveBassRollGroups(symbol, keyRoot).rollGroups
+      : undefined;
 
   // 2. Right Hand Voicing
   const rightPcs = getRightHandPitchClasses(symbol, topology);
@@ -466,6 +475,7 @@ export function voiceSingleChord(
 
   return {
     leftHand,
+    leftHandRollGroups,
     rightHand,
     voiceLeading,
   };
@@ -501,6 +511,7 @@ export function voiceChordSequence(
       romanDegree: ch.romanDegree,
       functionRole: ch.functionRole,
       leftHand: voiced.leftHand,
+      leftHandRollGroups: voiced.leftHandRollGroups,
       rightHand: voiced.rightHand,
       voiceLeading: voiced.voiceLeading,
       explanation: {

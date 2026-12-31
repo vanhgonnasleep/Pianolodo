@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   applyRightHandFullness,
   buildLeftHandSpreadNotes,
+  buildOctaveBassRollGroups,
   buildSpreadSuggestionsForChord,
   LH_SPREAD_PROFILES,
 } from '../engine/chordSpreadEngine';
@@ -11,6 +12,19 @@ describe('Chord Thickening & Left-Hand Spread Engine', () => {
   it('builds exact 1-5-8 Ballad Octave Roll (C2 -> G2 -> C3) for C Major', () => {
     const notes = buildLeftHandSpreadNotes('C', 'C', 'octave-1-5-8');
     expect(notes.map((n) => n.noteName)).toEqual(['C2', 'G2', 'C3']);
+  });
+
+  it('builds exact Octave Bass Anchor + Roll: [C1+C2]->C2->G2->C3, [A1+A2]->E2->A2->C3, and Slash [E1+E2]->E2->G2->C3', () => {
+    const cOctRoll = buildOctaveBassRollGroups('C', 'C');
+    expect(cOctRoll.displaySteps.map((s) => s.label)).toEqual(['[C1+C2]', 'C2', 'G2', 'C3']);
+    expect(cOctRoll.rollGroups).toEqual([[24, 36], [36], [43], [48]]);
+
+    const amOctRoll = buildOctaveBassRollGroups('Am7', 'C');
+    expect(amOctRoll.displaySteps.map((s) => s.label)).toEqual(['[A1+A2]', 'E2', 'A2', 'C3']);
+    expect(amOctRoll.rollGroups).toEqual([[33, 45], [40], [45], [48]]);
+
+    const slashOctRoll = buildOctaveBassRollGroups('C/E', 'C');
+    expect(slashOctRoll.displaySteps.map((s) => s.label)).toEqual(['[E1+E2]', 'E2', 'G2', 'C3']);
   });
 
   it('builds exact 1-5-8-9-10 Cinematic Roll with Major 10th for C and Minor 10th for Am', () => {
@@ -45,7 +59,11 @@ describe('Chord Thickening & Left-Hand Spread Engine', () => {
 
     const suggestions = buildSpreadSuggestionsForChord(cmaj, 'C', 'standard', 85);
     expect(suggestions).toHaveLength(LH_SPREAD_PROFILES.length);
-    expect(suggestions[2].lhNotes).toHaveLength(5);
-    expect(suggestions[2].lhFingering).toEqual([5, 2, 1, 2, 1]);
+    const ballad10 = suggestions.find((s) => s.style === 'ballad-1-5-8-9-10');
+    expect(ballad10?.lhNotes).toHaveLength(5);
+    expect(ballad10?.lhFingering).toEqual([5, 2, 1, 2, 1]);
+    const octRoll = suggestions.find((s) => s.style === 'octave-bass-roll');
+    expect(octRoll?.lhRollDisplaySteps[0].label).toBe('[C1+C2]');
+    expect(octRoll?.rollSteps[0].midis).toEqual([24, 36]);
   });
 });

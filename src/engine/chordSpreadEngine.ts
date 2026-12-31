@@ -33,6 +33,17 @@ export const LH_SPREAD_PROFILES: LeftHandSpreadProfile[] = [
     fingeringPattern: [5, 2, 1],
   },
   {
+    id: 'octave-bass-roll',
+    shortLabel: '[1+8]→1–5–8',
+    titleVi: 'Đóng Đáy Quãng 8 + Rải ([1+8] → 1 → 5 → 8)',
+    titleEn: 'Octave Bass Anchor + Roll ([1+8] → 1 → 5 → 8)',
+    levelTagVi: 'Điệp khúc sâu',
+    levelTagEn: 'Deep Chorus',
+    tipVi: 'Chập mạnh đáy Quãng 8 (5+1) giữ Pedal rồi thả cổ tay rải nối lên — tiếng đàn nở rộng & dày như có dàn bass đệm!',
+    tipEn: 'Strike a deep bottom octave anchor (5+1) with Pedal held, then roll smoothly upward for huge chorus weight.',
+    fingeringPattern: [5, 1, 2, 1],
+  },
+  {
     id: 'ballad-1-5-8-9-10',
     shortLabel: '1–5–8–9–10',
     titleVi: 'Rải Quãng 10 Phim Hàn (1–5–8–9–10)',
@@ -119,6 +130,143 @@ function makeLeftNote(
 }
 
 /**
+ * Build explicit grouped Left-Hand Roll steps for Octave Bass Anchor + Roll:
+ * - C, D, E, F, G, Ab: [[C1, C2], [C2], [G2], [C3]]
+ * - A, Bb, B (avoid muddy A0+A1): [[A1, A2], [E2], [A2], [C3/C#3]]
+ * - Slash chord (e.g. C/E): [[E1, E2], [E2], [G2], [C3]]
+ */
+export function buildOctaveBassRollGroups(
+  symbol: string,
+  keyRoot: string
+): {
+  lhNotes: NoteInfo[];
+  rollGroups: number[][];
+  displaySteps: Array<{ midis: number[]; label: string; fingerLabel: string }>;
+} {
+  const parts = symbol.split('/');
+  const main = parts[0];
+  const slashBass = parts[1] || undefined;
+  const chordInfo = Chord.get(main);
+  const rootName = chordInfo.tonic || main.replace(/[^A-G#b]/g, '') || 'C';
+
+  const isDim =
+    main.includes('dim') ||
+    main.includes('m7b5') ||
+    main.includes('b5') ||
+    main.includes('°') ||
+    main.includes('ø') ||
+    chordInfo.quality === 'Diminished';
+  const isAug =
+    main.includes('aug') ||
+    main.includes('+') ||
+    main.includes('#5') ||
+    chordInfo.quality === 'Augmented';
+  const isMinor =
+    (main.includes('m') && !main.includes('maj')) ||
+    isDim ||
+    chordInfo.quality === 'Minor';
+
+  const fifthSemi = isDim ? 6 : isAug ? 8 : 7;
+  const bassPcName = slashBass || rootName;
+  const rawBassMidi2 = Note.midi(`${bassPcName}2`) ?? 36;
+
+  // Slash chord (e.g., C/E -> [E1+E2] -> E2 -> G2 -> C3)
+  if (slashBass) {
+    const useOctave1 = rawBassMidi2 < 45; // C..Ab -> E1+E2; A..B -> A1+A2
+    const lowBass = useOctave1 ? rawBassMidi2 - 12 : rawBassMidi2 - 12;
+    const midBass = lowBass + 12;
+    const rootMidi4 = Note.midi(`${rootName}4`) ?? 60;
+    const bassPc = ((midBass % 12) + 12) % 12;
+    const rootPc = ((rootMidi4 % 12) + 12) % 12;
+    const diffToRoot = (rootPc - bassPc + 12) % 12 || 12;
+    const topRoot = midBass + diffToRoot;
+    const middleStep = midBass + (diffToRoot >= 7 ? Math.floor(diffToRoot / 2) : 3);
+    // Prefer actual chord 5th between midBass and topRoot when available
+    const chordFifthPc = (rootPc + fifthSemi) % 12;
+    const diffToFifth = (chordFifthPc - bassPc + 12) % 12;
+    const innerNote = diffToFifth > 0 && diffToFifth < diffToRoot ? midBass + diffToFifth : middleStep;
+
+    const uniqueMidis = Array.from(new Set([lowBass, midBass, innerNote, topRoot])).sort((a, b) => a - b);
+    const lhNotes = uniqueMidis.map((m, idx) =>
+      makeLeftNote(m, keyRoot, symbol, idx <= 1 ? 'root' : 'fifth')
+    );
+    const nLow = spellNoteInKey(lowBass, keyRoot, symbol);
+    const nMid = spellNoteInKey(midBass, keyRoot, symbol);
+    const nInner = spellNoteInKey(innerNote, keyRoot, symbol);
+    const nTop = spellNoteInKey(topRoot, keyRoot, symbol);
+
+    return {
+      lhNotes,
+      rollGroups: [[lowBass, midBass], [midBass], [innerNote], [topRoot]],
+      displaySteps: [
+        { midis: [lowBass, midBass], label: `[${nLow}+${nMid}]`, fingerLabel: '5+1' },
+        { midis: [midBass], label: nMid, fingerLabel: '5' },
+        { midis: [innerNote], label: nInner, fingerLabel: '2' },
+        { midis: [topRoot], label: nTop, fingerLabel: '1' },
+      ],
+    };
+  }
+
+  // High roots (A, Bb, B): avoid muddy A0+A1! Anchor [A1+A2] -> E2 -> A2 -> C3 (or C#3 for Major)
+  if (rawBassMidi2 >= 45) {
+    const lowBass = rawBassMidi2 - 12; // A1(33), Bb1(34), B1(35)
+    const octBass = rawBassMidi2;      // A2(45), Bb2(46), B2(47)
+    const fifthMidi = lowBass + fifthSemi; // E2(40)
+    const thirdAboveOct = octBass + (isMinor ? 3 : 4); // C3(48) for Am, C#3(49) for A
+
+    const lhNotes = [
+      makeLeftNote(lowBass, keyRoot, symbol, 'root'),
+      makeLeftNote(fifthMidi, keyRoot, symbol, 'fifth'),
+      makeLeftNote(octBass, keyRoot, symbol, 'root'),
+      makeLeftNote(thirdAboveOct, keyRoot, symbol, 'third'),
+    ];
+    const nLow = spellNoteInKey(lowBass, keyRoot, symbol);
+    const nFifth = spellNoteInKey(fifthMidi, keyRoot, symbol);
+    const nOct = spellNoteInKey(octBass, keyRoot, symbol);
+    const nThird = spellNoteInKey(thirdAboveOct, keyRoot, symbol);
+
+    return {
+      lhNotes,
+      rollGroups: [[lowBass, octBass], [fifthMidi], [octBass], [thirdAboveOct]],
+      displaySteps: [
+        { midis: [lowBass, octBass], label: `[${nLow}+${nOct}]`, fingerLabel: '5+1' },
+        { midis: [fifthMidi], label: nFifth, fingerLabel: '3' },
+        { midis: [octBass], label: nOct, fingerLabel: '2' },
+        { midis: [thirdAboveOct], label: nThird, fingerLabel: '1' },
+      ],
+    };
+  }
+
+  // Classic C..Ab roots: Anchor [C1+C2] -> C2 -> G2 -> C3!
+  const lowBass = rawBassMidi2 - 12; // C1(24)..Ab1(32)
+  const midBass = rawBassMidi2;      // C2(36)..Ab2(44)
+  const fifthMidi = midBass + fifthSemi; // G2(43)
+  const topOct = midBass + 12;       // C3(48)
+
+  const lhNotes = [
+    makeLeftNote(lowBass, keyRoot, symbol, 'root'),
+    makeLeftNote(midBass, keyRoot, symbol, 'root'),
+    makeLeftNote(fifthMidi, keyRoot, symbol, 'fifth'),
+    makeLeftNote(topOct, keyRoot, symbol, 'root'),
+  ];
+  const nLow = spellNoteInKey(lowBass, keyRoot, symbol);
+  const nMid = spellNoteInKey(midBass, keyRoot, symbol);
+  const nFifth = spellNoteInKey(fifthMidi, keyRoot, symbol);
+  const nTop = spellNoteInKey(topOct, keyRoot, symbol);
+
+  return {
+    lhNotes,
+    rollGroups: [[lowBass, midBass], [midBass], [fifthMidi], [topOct]],
+    displaySteps: [
+      { midis: [lowBass, midBass], label: `[${nLow}+${nMid}]`, fingerLabel: '5+1' },
+      { midis: [midBass], label: nMid, fingerLabel: '5' },
+      { midis: [fifthMidi], label: nFifth, fingerLabel: '2' },
+      { midis: [topOct], label: nTop, fingerLabel: '1' },
+    ],
+  };
+}
+
+/**
  * Build musically accurate Left-Hand spread notes with Low-Interval mud protection & Slash Bass support.
  */
 export function buildLeftHandSpreadNotes(
@@ -126,6 +274,9 @@ export function buildLeftHandSpreadNotes(
   keyRoot: string,
   style: LeftHandSpreadStyle = 'power-1-5'
 ): NoteInfo[] {
+  if (style === 'octave-bass-roll') {
+    return buildOctaveBassRollGroups(symbol, keyRoot).lhNotes;
+  }
   const parts = symbol.split('/');
   const main = parts[0];
   const slashBass = parts[1] || undefined;
@@ -332,25 +483,67 @@ export function buildSpreadSuggestionsForChord(
   const rhNotes = applyRightHandFullness(chord.rightHand, rootName, keyRoot, chord.symbol, rhFullness);
 
   return LH_SPREAD_PROFILES.map((profile) => {
+    if (profile.id === 'octave-bass-roll') {
+      const octRoll = buildOctaveBassRollGroups(chord.symbol, keyRoot);
+      const rollSteps: SpreadSuggestionItem['rollSteps'] = [];
+
+      // Beat 1: Simultaneous deep Octave Bass strike [C1+C2], followed by rising roll C2 -> G2 -> C3!
+      octRoll.rollGroups.forEach((groupMidis, idx) => {
+        const delay = idx === 0 ? 0 : Number((idx * eighthSec).toFixed(3));
+        const dur = Number(Math.max(0.55, beatSec * 2.8 - delay).toFixed(3));
+        rollSteps.push({
+          midis: groupMidis,
+          noteName: octRoll.displaySteps[idx]?.label || '',
+          hand: 'left',
+          delaySec: delay,
+          durationSec: dur,
+        });
+      });
+
+      const rhStart = Number((eighthSec * 2.5).toFixed(3));
+      rhNotes.forEach((n, idx) => {
+        rollSteps.push({
+          midis: [n.midi],
+          noteName: n.noteName,
+          hand: 'right',
+          delaySec: Number((rhStart + idx * 0.06).toFixed(3)),
+          durationSec: Number((beatSec * 1.9).toFixed(3)),
+        });
+      });
+
+      return {
+        style: profile.id,
+        profile,
+        lhNotes: octRoll.lhNotes,
+        rhNotes,
+        lhFingering: profile.fingeringPattern,
+        lhRollDisplaySteps: octRoll.displaySteps,
+        rollSteps,
+      };
+    }
+
     const lhNotes = buildLeftHandSpreadNotes(chord.symbol, keyRoot, profile.id);
     const lhFingering = lhNotes.map((_, idx) => profile.fingeringPattern[idx] ?? 1);
+    const lhRollDisplaySteps = lhNotes.map((n, idx) => ({
+      midis: [n.midi],
+      label: n.noteName,
+      fingerLabel: String(lhFingering[idx]),
+    }));
 
     const rollSteps: SpreadSuggestionItem['rollSteps'] = [];
 
     if (profile.id === 'power-1-5' || profile.id === 'octave-1-8') {
       // Firm bass hit together, then gentle right-hand shimmer
-      lhNotes.forEach((n) => {
-        rollSteps.push({
-          midi: n.midi,
-          noteName: n.noteName,
-          hand: 'left',
-          delaySec: 0,
-          durationSec: Number((beatSec * 2.4).toFixed(3)),
-        });
+      rollSteps.push({
+        midis: lhNotes.map((n) => n.midi),
+        noteName: lhNotes.map((n) => n.noteName).join('+'),
+        hand: 'left',
+        delaySec: 0,
+        durationSec: Number((beatSec * 2.4).toFixed(3)),
       });
       rhNotes.forEach((n, idx) => {
         rollSteps.push({
-          midi: n.midi,
+          midis: [n.midi],
           noteName: n.noteName,
           hand: 'right',
           delaySec: Number((0.08 + idx * 0.05).toFixed(3)),
@@ -361,7 +554,7 @@ export function buildSpreadSuggestionsForChord(
       // Rolling left-hand arpeggio (1 -> 5 -> 8 -> 9 -> 10) flowing directly into the right hand!
       lhNotes.forEach((n, idx) => {
         rollSteps.push({
-          midi: n.midi,
+          midis: [n.midi],
           noteName: n.noteName,
           hand: 'left',
           delaySec: Number((idx * eighthSec).toFixed(3)),
@@ -371,7 +564,7 @@ export function buildSpreadSuggestionsForChord(
       const rhStart = Math.max(eighthSec * 2, lhNotes.length * eighthSec);
       rhNotes.forEach((n, idx) => {
         rollSteps.push({
-          midi: n.midi,
+          midis: [n.midi],
           noteName: n.noteName,
           hand: 'right',
           delaySec: Number((rhStart + idx * 0.06).toFixed(3)),
@@ -386,6 +579,7 @@ export function buildSpreadSuggestionsForChord(
       lhNotes,
       rhNotes,
       lhFingering,
+      lhRollDisplaySteps,
       rollSteps,
     };
   });

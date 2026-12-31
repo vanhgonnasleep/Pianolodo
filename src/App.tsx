@@ -89,6 +89,7 @@ export const App: React.FC = () => {
   const [scaleMatchMode, setScaleMatchMode] = useState<'key' | 'chord'>('key');
   const [dimOutOfScale, setDimOutOfScale] = useState<boolean>(false);
   const [runnerActiveMidi, setRunnerActiveMidi] = useState<number | null>(null);
+  const [runnerActiveMidis, setRunnerActiveMidis] = useState<number[]>([]);
   const [isMetronomeOn, setIsMetronomeOn] = useState<boolean>(false);
   const [midiLiveMidis, setMidiLiveMidis] = useState<number[]>([]);
   const [savedSongs, setSavedSongs] = useState<SavedSongBookmark[]>(() => {
@@ -696,6 +697,7 @@ export const App: React.FC = () => {
                 notesByMidi: computedScaleState.notesByMidi,
                 dimOutOfScale,
                 activeRunnerMidi: runnerActiveMidi,
+                activeRunnerMidis: runnerActiveMidis,
               }}
               onToggleScaleOverlay={() => setIsScaleOverlayOn((prev) => !prev)}
             />
@@ -829,8 +831,8 @@ export const App: React.FC = () => {
                     setCustomState(null);
                     setRightHandFullness(fullness);
                   }}
-                  runnerActiveMidi={runnerActiveMidi}
-                  onRunnerMidiChange={setRunnerActiveMidi}
+                  runnerActiveMidis={runnerActiveMidis}
+                  onRunnerMidisChange={setRunnerActiveMidis}
                   lang={lang}
                 />
               )}

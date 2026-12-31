@@ -282,7 +282,22 @@ class PianoAudioEngine {
       if (groove === 'block') {
         synth.triggerAttackRelease(allNotes, '2n', now);
       } else if (groove === 'ballad-arpeggio') {
-        if (lhNotes.length >= 3) {
+        if (chord.leftHandRollGroups && chord.leftHandRollGroups.length > 0) {
+          // Deep Octave Bass Anchor [C1+C2] struck together, then rising roll C2 -> G2 -> C3!
+          const step = 0.19;
+          chord.leftHandRollGroups.forEach((group, idx) => {
+            const notes = group.map((m) => Tone.Frequency(m, 'midi').toNote());
+            synth.triggerAttackRelease(
+              notes,
+              Math.max(0.65, 2.0 - idx * step),
+              now + idx * step
+            );
+          });
+          const rhStart = step * 2.2;
+          rhNotes.forEach((note, idx) => {
+            synth.triggerAttackRelease(note, '2n', now + rhStart + 0.08 * idx);
+          });
+        } else if (lhNotes.length >= 3) {
           // Genuine musical Left-Hand Roll (1 -> 5 -> 8 -> 9 -> 10) flowing into Right Hand!
           const lhStep = 0.16;
           lhNotes.forEach((note, idx) => {
@@ -375,7 +390,23 @@ class PianoAudioEngine {
       if (groove === 'block') {
         synth.triggerAttackRelease(allNotes, chordRingSec, playTime);
       } else if (groove === 'ballad-arpeggio') {
-        if (lhNotes.length >= 3) {
+        if (chord.leftHandRollGroups && chord.leftHandRollGroups.length > 0) {
+          // Deep Octave Bass Anchor [C1+C2] on beat 1 -> rising roll C2 -> G2 -> C3 synced to BPM!
+          const stepSec = Math.min(beatSeconds * 0.5, (durationSeconds * 0.72) / chord.leftHandRollGroups.length);
+          chord.leftHandRollGroups.forEach((group, idx) => {
+            const notes = group.map((m) => Tone.Frequency(m, 'midi').toNote());
+            const ring = Math.max(0.4, chordRingSec - idx * stepSec);
+            synth.triggerAttackRelease(notes, ring, playTime + idx * stepSec);
+          });
+          const rhStartOffset = Math.min(durationSeconds * 0.5, stepSec * 2);
+          rhNotes.forEach((n, idx) => {
+            synth.triggerAttackRelease(
+              n,
+              Math.max(0.35, chordRingSec - rhStartOffset),
+              playTime + rhStartOffset + 0.07 * idx
+            );
+          });
+        } else if (lhNotes.length >= 3) {
           // Authentic Left-Hand Arpeggio Roll (1 -> 5 -> 8 [-> 9 -> 10]) synced to BPM!
           const lhStepSec = Math.min(beatSeconds * 0.45, (durationSeconds * 0.65) / lhNotes.length);
           lhNotes.forEach((n, idx) => {
@@ -460,6 +491,55 @@ class PianoAudioEngine {
       }
     }, accumulatedTime * 1000);
     this.activeTimeoutIds.push(completeTimeoutId);
+  }
+
+  public async playMultiNoteSequence(
+    steps: Array<{ midis: number[]; delaySec: number; durationSec: number }>,
+    onStep?: (midis: number[], stepIndex: number) => void,
+    onComplete?: () => void,
+    speedFactor: number = 1.0
+  ): Promise<void> {
+    if (steps.length === 0) return;
+    await this.ensureAudioContext();
+    this.stopNoteSequence();
+
+    const seqId = Date.now() + Math.random();
+    this.activeNoteSequenceId = seqId;
+
+    const synth = this.getActiveSynth();
+    const rate = Math.max(0.4, Math.min(1.5, speedFactor));
+    const startAudioTime = Tone.now() + 0.03;
+    let totalEndSec = 0;
+
+    steps.forEach((step, idx) => {
+      const scaledDelay = step.delaySec / rate;
+      const scaledDur = Math.max(0.14, step.durationSec / rate);
+      totalEndSec = Math.max(totalEndSec, scaledDelay + scaledDur);
+
+      if (synth && step.midis.length > 0) {
+        try {
+          const noteNames = step.midis.map((m) => Tone.Frequency(m, 'midi').toNote());
+          synth.triggerAttackRelease(noteNames, scaledDur, startAudioTime + scaledDelay);
+        } catch {
+          // Safe fallback for headless environments
+        }
+      }
+
+      const tId = window.setTimeout(() => {
+        if (this.activeNoteSequenceId === seqId) {
+          onStep?.(step.midis, idx);
+        }
+      }, Math.round(scaledDelay * 1000));
+      this.activeNoteSeqTimeoutIds.push(tId);
+    });
+
+    const endId = window.setTimeout(() => {
+      if (this.activeNoteSequenceId === seqId) {
+        this.activeNoteSequenceId = null;
+        onComplete?.();
+      }
+    }, Math.round((totalEndSec + 0.08) * 1000));
+    this.activeNoteSeqTimeoutIds.push(endId);
   }
 
   public async playNoteSequence(
